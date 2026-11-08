@@ -6,7 +6,9 @@ export type ComponentType =
   | 'hero' | 'navbar' | 'footer'
   | 'contact-form' | 'newsletter-form'
   | 'gallery' | 'slider' | 'carousel'
-  | 'map' | 'code-block' | 'html-embed';
+  | 'map' | 'code-block' | 'html-embed'
+  /** Draws `globalStyles.logo` (spec 0008); no props of its own, nothing when the site has no logo. */
+  | 'logo';
 
 export type Device = 'desktop' | 'tablet' | 'mobile';
 
@@ -33,6 +35,25 @@ export interface StyleProperties {
   borderTop?: string; borderBottom?: string; borderLeft?: string; borderRight?: string;
 }
 
+/** A link on an element (spec 0002). Targets are referenced by id; `'file'` comes with uploads. */
+export type LinkKind = 'url' | 'page' | 'section' | 'file';
+
+export interface ElementLink {
+  kind: LinkKind;
+  url?: string;
+  pageId?: string;
+  targetId?: string;
+  /** File links only: the "Save as" name (spec 0009). */
+  fileName?: string;
+  newTab: boolean;
+}
+
+export interface NavItem {
+  id: string;
+  label: string;
+  link?: ElementLink;
+}
+
 export interface EditorComponent {
   id: string;
   type: ComponentType;
@@ -45,11 +66,62 @@ export interface EditorComponent {
   deletable?: boolean;
   droppable?: boolean;
   hidden?: boolean;
+  link?: ElementLink;
+  /** Readable id for section links; `[a-z0-9-]`, unique across all pages, never changed once set. */
+  anchor?: string;
+  /** Navbar only; replaces the legacy comma string in `props.links`. */
+  navItems?: NavItem[];
+  /** Hero and pricing only; drives their built in CTA button. */
+  ctaLink?: ElementLink;
+  /** Plain CSS projects: the element's original `class` (spec 0003). Never in `props`. */
+  className?: string;
+  /** Entrance and hover presets (spec 0004); never on `html-embed`. */
+  animation?: ElementAnimation;
+}
+
+export type EntrancePreset = 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'zoom-in';
+export type HoverPreset = 'lift' | 'grow' | 'glow' | 'dim';
+export type AnimationSpeed = 'fast' | 'normal' | 'slow';
+
+export interface ElementAnimation {
+  entrance?: { preset: EntrancePreset; speed: AnimationSpeed; delay: number };
+  hover?: { preset: HoverPreset };
+}
+
+/** `pageData.globalStyles` (spec 0003). Mirrors `SiteStyles` in `Ai-Website-API/lib/siteStyles.ts`. */
+export interface SiteStyles {
+  /** The only marker of a plain CSS project; absent means legacy Tailwind. */
+  mode?: 'css';
+  /** The residual sheet: everything that did not move into component styles. */
+  css?: string;
+  fontLinks?: string[];
+  script?: string;
+  body?: StyleProperties;
+  /** Site icon (spec 0006): an uploaded `/media/...` path or an http(s) URL; `""` means none. */
+  favicon?: string;
+  /** The generated site's design direction (spec 0007): a read only label, written back as a meta tag. */
+  direction?: "minimal" | "bold" | "editorial";
+  /** The site logo (spec 0008): cleaner output plus its source. Absent means no logo; `null` in a save removes it. */
+  logo?: { svg: string; source: "ai" | "user" } | null;
+}
+
+/** An uploaded file in the project's media library (spec 0006); `url` is always `/media/<key>`. */
+export interface MediaAsset {
+  id: string;
+  kind: "image" | "file";
+  url: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+  alt: string;
+  createdAt: string;
 }
 
 export interface PageData {
   components: EditorComponent[];
-  globalStyles?: StyleProperties;
+  globalStyles?: SiteStyles;
   globalColors?: Record<string, string>;
   globalFonts?: Record<string, string>;
 }
@@ -58,6 +130,8 @@ export interface HistoryEntry {
   components: EditorComponent[];
   timestamp: number;
   description: string;
+  /** `edit:<componentId>`: quick edits to the same element merge into one undo step (spec 0005). */
+  mergeKey?: string;
 }
 
 export interface ComponentDefinition {
@@ -100,5 +174,5 @@ export interface Website {
   websiteId: string;
   name: string;
   pages: Page[];
-  globalStyles?: StyleProperties;
+  globalStyles?: SiteStyles;
 }

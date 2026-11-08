@@ -4,11 +4,12 @@ import {
   Send, Monitor, Tablet, Smartphone, Code2, Eye,
   RotateCcw, Save, Globe, GlobeLock, Loader2,
   Sparkles, Check, Copy, Download, RefreshCw, ArrowLeft,
-  Zap, AlertTriangle, X, Menu,
+  Zap, AlertTriangle, X, Menu, Square,
 } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { authClient } from "@/lib/auth-client";
 import api from "@/configs/axios.ts";
+import { attachPreviewLinkGuard, withPreviewLinkGuard } from "@/lib/previewLinks";
 import { toast } from "sonner";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -42,10 +43,26 @@ interface Project {
 type Device = "desktop" | "tablet" | "phone";
 type Tab    = "chat" | "versions";
 
+type RunStatus  = "running" | "idle";
+type RunPhase   = "thinking" | "writing";
+type RunOutcome = "done" | "failed" | "stopped" | "none";
+
+/** `GET /api/project/progress/:projectId` (spec 0001) */
+interface Progress {
+  status: RunStatus;
+  runId: string | null;
+  phase?: RunPhase;
+  html: string;
+  offset: number;
+  outcome?: RunOutcome;
+}
+
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
-const POLL_INTERVAL = 3000;
-const EDIT_COST     = 5;
+const PROGRESS_INTERVAL     = 1000;
+const PROGRESS_BACKOFF      = 5000;
+const BACKOFF_AFTER_ERRORS  = 5;
+const EDIT_COST             = 5;
 
 const DEVICE_WIDTH: Record<Device, string> = {
   desktop: "100%",
@@ -61,17 +78,38 @@ const apiError = (error: any): string =>
   error?.message                 ||
   "Unknown error";
 
-// ─── Hooks ─────────────────────────────────────────────────────────────────────
-
-function useInterval(fn: () => void, ms: number, active: boolean) {
-  const fnRef = useRef(fn);
-  fnRef.current = fn;
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => fnRef.current(), ms);
-    return () => clearInterval(id);
-  }, [active, ms]);
+/**
+ * The part of partial HTML that is safe to write into the streaming frame: cut
+ * at the last complete `>`, with inline scripts stripped (they run once, in the
+ * final page). External scripts (the Tailwind CDN of legacy projects) are kept so it is styled.
+ */
+function streamableHtml(html: string): string {
+  let safe = html.slice(0, html.lastIndexOf(">") + 1);
+  safe = safe.replace(/<script\b([^>]*)>[\s\S]*?<\/script\s*>/gi,
+    (tag, attrs: string) => (/\bsrc\s*=/i.test(attrs) ? tag : ""));
+  const open = safe.toLowerCase().lastIndexOf("<script");
+  if (open !== -1 && !/<\/script/i.test(safe.slice(open))) {
+    const tagEnd = safe.indexOf(">", open);
+    const tag = tagEnd === -1 ? safe.slice(open) : safe.slice(open, tagEnd);
+    if (!/\bsrc\s*=/i.test(tag)) safe = safe.slice(0, open);
+  }
+  return safe;
 }
+
+/** The streamed HTML is inside an unclosed `<style>`, so the frame shows nothing yet (spec 0003 AC-3). */
+function insideStyle(html: string): boolean {
+  const lower = html.toLowerCase();
+  return lower.lastIndexOf("<style") > lower.lastIndexOf("</style");
+}
+
+const runLabel = (phase: RunPhase, stopping: boolean, hasCode: boolean, styling: boolean): string =>
+  stopping ? "Stopping…"
+  : styling ? "Styling your site…"
+  : phase === "writing" ? "Building live…"
+  : hasCode ? "Planning your changes…"
+  : "Planning your site…";
+
+// ─── Hooks ─────────────────────────────────────────────────────────────────────
 
 function useScrollToBottom<T extends HTMLElement>(ref: React.RefObject<T | null>, deps: any[]) {
   useEffect(() => {
@@ -132,7 +170,7 @@ const VersionItem: React.FC<{
   </div>
 );
 
-const GeneratingPanel: React.FC = () => (
+const GeneratingPanel: React.FC<{ label: string }> = ({ label }) => (
   <div className="flex flex-col items-center justify-center h-full gap-6 p-8">
     <div className="relative">
       <div className="w-20 h-20 rounded-3xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
@@ -142,7 +180,7 @@ const GeneratingPanel: React.FC = () => (
         animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }}
         transition={{ duration: 2, repeat: Infinity }} />
     </div>
-    <p className="text-white font-semibold">Building your website…</p>
+    <p className="text-white font-semibold">{label}</p>
     <div className="flex gap-1.5">
       {[0, 1, 2, 3].map((i) => (
         <motion.div key={i} className="w-2 h-2 rounded-full bg-purple-500"
@@ -219,6 +257,9 @@ interface SidebarProps {
   chatRef: React.RefObject<HTMLDivElement | null>;
   sending: boolean;
   generating: boolean;
+  runText: string;
+  stopping: boolean;
+  onStop: () => void;
   credits: number;
   message: string;
   setMessage: (m: string) => void;
@@ -230,6 +271,7 @@ interface SidebarProps {
 
 const SidebarPanel: React.FC<SidebarProps> = ({
   activeTab, setActiveTab, project, chatRef, sending, generating,
+  runText, stopping, onStop,
   credits, message, setMessage, handleSendClick, handleKeyDown,
   rollback, rolling,
 }) => (
@@ -270,7 +312,11 @@ const SidebarPanel: React.FC<SidebarProps> = ({
             {generating && (
               <div className="mb-2 flex items-center gap-2 text-xs text-purple-400 bg-purple-500/10 border border-purple-500/20 rounded-xl px-3 py-2">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                <span>Generating…</span>
+                <span>{runText}</span>
+                <button onClick={onStop} disabled={stopping}
+                  className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-lg border border-red-500/30 text-red-300 hover:bg-red-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                  <Square className="w-2.5 h-2.5" /><span>Stop</span>
+                </button>
               </div>
             )}
             {!generating && (
@@ -324,7 +370,6 @@ const Builder: React.FC = () => {
   const [project,    setProject]    = useState<Project | null>(null);
   const [credits,    setCredits]    = useState<number>(0);
   const [loading,    setLoading]    = useState(true);
-  const [generating, setGenerating] = useState(false);
   const [message,    setMessage]    = useState("");
   const [sending,    setSending]    = useState(false);
   const [saving,     setSaving]     = useState(false);
@@ -338,19 +383,31 @@ const Builder: React.FC = () => {
   const [showSidebar, setShowSidebar] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
 
-  // ── FIX: track the last stable version id that had real code so the
-  //    iframe key never resets to a blank/null value mid-generation ──────
-  const [stableVersionKey, setStableVersionKey] = useState<string>("");
-  // ── FIX: track a terminal generation failure so polling stops instead of
-  //    showing "Generating…" forever when the server refunds and gives up ──
-  const [generationFailed, setGenerationFailed] = useState(false);
+  // ── Live generation (spec 0001): progress `status` is the only running signal ──
+  const [runStatus,     setRunStatus]     = useState<RunStatus | null>(null);
+  const [phase,         setPhase]         = useState<RunPhase>("thinking");
+  const [outcome,       setOutcome]       = useState<RunOutcome>("none");
+  const [streamVisible, setStreamVisible] = useState(false);
+  const [stopping,      setStopping]      = useState(false);
+  const [styling,       setStyling]       = useState(false);
+  const generating = runStatus === "running";
 
   const chatRef = useRef<HTMLDivElement>(null);
 
-  // Mirror of `generating` for use inside fetchProject without making it a
-  // dependency (avoids the effect re-run loop that remounts the iframe).
-  const generatingRef = useRef(generating);
-  useEffect(() => { generatingRef.current = generating; }, [generating]);
+  const statusRef       = useRef<RunStatus | null>(null);
+  const runIdRef        = useRef<string | null>(null);
+  const offsetRef       = useRef(0);
+  const liveHtmlRef     = useRef("");
+  const streamFrameRef  = useRef<HTMLIFrameElement | null>(null);
+  const openedRunRef    = useRef<string | null>(null);
+  const writtenRef      = useRef("");
+  const awaitFinalRef   = useRef(false);
+  const pollTimerRef    = useRef<number | undefined>(undefined);
+  const pollingRef      = useRef(false);
+  const pollAgainRef    = useRef(false);
+  const pollErrorsRef   = useRef(0);
+  const mountedRef      = useRef(true);
+  const pollProgressRef = useRef<() => Promise<void>>(async () => {});
 
   const fetchCredits = useCallback(async () => {
     try {
@@ -364,44 +421,7 @@ const Builder: React.FC = () => {
     if (!silent) setLoading(true);
     try {
       const { data } = await api.get<{ project: Project }>(`/api/user/project/${projectId}`);
-      const incoming = data.project;
-
-      const isGenerating = generatingRef.current;
-      const nowHasCode = !!incoming.current_code;
-      // The server writes "Generation failed. Your credits have been
-      // refunded..." when background generation gives up. Use it as the
-      // terminal state so we stop polling and show an error instead.
-      const failed = !nowHasCode && (incoming.conversation ?? []).some(
-        (m) => m.role === "assistant" && /^Generation failed/i.test(m.content)
-      );
-
-      setProject((prev) => {
-        // ── FIX: while generating, keep the previous code in state so the
-        //    iframe never receives null/empty and goes blank ────────────────
-        if (isGenerating && !nowHasCode && prev?.current_code && !failed) {
-          return {
-            ...incoming,
-            current_code: prev.current_code,
-            current_version_index: prev.current_version_index,
-          };
-        }
-        return incoming;
-      });
-
-      // ── FIX: only mark generation as done when the server confirms new
-      //    code, and stop early on a terminal failure ─────────────────────
-      if (nowHasCode) setGenerationFailed(false);
-      else setGenerationFailed(failed);
-      setGenerating(!nowHasCode && !failed);
-
-      // ── FIX: only update the iframe key when a new completed version arrives ──
-      if (incoming.current_version_index && nowHasCode) {
-        setStableVersionKey(incoming.current_version_index);
-      } else if (!incoming.current_version_index && nowHasCode && !isGenerating) {
-        // first-ever load with code but no version index
-        setStableVersionKey(incoming.current_code!.length.toString());
-      }
-
+      setProject(data.project);
     } catch (error: any) {
       if (!silent) toast.error(apiError(error));
     } finally {
@@ -409,9 +429,128 @@ const Builder: React.FC = () => {
     }
   }, [projectId]);
 
-  useEffect(() => { fetchProject(); fetchCredits(); }, [fetchProject, fetchCredits]);
-  useInterval(() => fetchProject(true), POLL_INTERVAL, generating);
+  // Writes whatever is new into the streaming frame: `open()` once per run,
+  // then `write()` the safe part. The link guard is attached from here, not
+  // written into the HTML.
+  const flushStream = useCallback(() => {
+    const doc = streamFrameRef.current?.contentDocument;
+    if (!doc) return;
+    const safe = streamableHtml(liveHtmlRef.current);
+    if (openedRunRef.current !== runIdRef.current || !safe.startsWith(writtenRef.current)) {
+      doc.open();
+      attachPreviewLinkGuard(doc);
+      openedRunRef.current = runIdRef.current;
+      writtenRef.current = "";
+    }
+    if (safe.length > writtenRef.current.length) {
+      doc.write(safe.slice(writtenRef.current.length));
+      writtenRef.current = safe;
+    }
+  }, []);
+
+  // A remounted frame (e.g. after toggling the code view) starts blank: rewrite it.
+  const streamFrameCallback = useCallback((el: HTMLIFrameElement | null) => {
+    streamFrameRef.current = el;
+    openedRunRef.current = null;
+    writtenRef.current = "";
+    if (el) flushStream();
+  }, [flushStream]);
+
+  const hideStream = useCallback(() => {
+    awaitFinalRef.current = false;
+    setStreamVisible(false);
+    try { streamFrameRef.current?.contentDocument?.close(); } catch { /* frame gone */ }
+  }, []);
+
+  // The final page loads in its own frame behind the streaming one; swap only
+  // once it has loaded, so there is no blank flash.
+  const onFinalFrameLoad = useCallback(() => {
+    if (awaitFinalRef.current && statusRef.current === "idle") hideStream();
+  }, [hideStream]);
+
+  const pollProgress = useCallback(async () => {
+    if (!projectId) return;
+    if (pollingRef.current) { pollAgainRef.current = true; return; }
+    pollingRef.current = true;
+    window.clearTimeout(pollTimerRef.current);
+    try {
+      const { data } = await api.get<Progress>(`/api/project/progress/${projectId}`, {
+        params: { from: offsetRef.current, runId: runIdRef.current ?? "" },
+      });
+      if (!mountedRef.current) return;
+      pollErrorsRef.current = 0;
+      const wasRunning = statusRef.current === "running";
+
+      if (data.status === "running") {
+        // A new run (or a reload) catches up from offset 0.
+        if (data.runId !== runIdRef.current) {
+          runIdRef.current = data.runId;
+          liveHtmlRef.current = "";
+        }
+        liveHtmlRef.current += data.html;
+        offsetRef.current = data.offset;
+        statusRef.current = "running";
+        setRunStatus("running");
+        setPhase(data.phase ?? "thinking");
+        setStyling(insideStyle(liveHtmlRef.current));
+        if (liveHtmlRef.current) {
+          setStreamVisible(true);
+          flushStream();
+        }
+      } else {
+        statusRef.current = "idle";
+        setRunStatus("idle");
+        setStopping(false);
+        setStyling(false);
+        setOutcome(data.outcome ?? "none");
+        // Act only on a running → idle change seen by this page.
+        if (wasRunning) {
+          if (data.outcome === "done") awaitFinalRef.current = true;
+          else hideStream();
+          void fetchProject(true);
+          void fetchCredits();
+        }
+      }
+    } catch {
+      pollErrorsRef.current += 1;
+    } finally {
+      pollingRef.current = false;
+      if (mountedRef.current) {
+        if (pollAgainRef.current) {
+          pollAgainRef.current = false;
+          void pollProgressRef.current();
+        } else if (statusRef.current !== "idle") {
+          const delay = pollErrorsRef.current >= BACKOFF_AFTER_ERRORS ? PROGRESS_BACKOFF : PROGRESS_INTERVAL;
+          pollTimerRef.current = window.setTimeout(() => void pollProgressRef.current(), delay);
+        }
+      }
+    }
+  }, [projectId, fetchProject, fetchCredits, flushStream, hideStream]);
+  pollProgressRef.current = pollProgress;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    fetchProject(); fetchCredits(); void pollProgress();
+    return () => {
+      mountedRef.current = false;
+      window.clearTimeout(pollTimerRef.current);
+    };
+  }, [fetchProject, fetchCredits, pollProgress]);
   useScrollToBottom(chatRef, [project?.conversation, sending]);
+
+  const stopRun = async () => {
+    if (stopping) return;
+    setStopping(true);
+    try {
+      await api.post(`/api/project/stop/${projectId}`);
+    } catch (error: any) {
+      setStopping(false);
+      // 409: the run already ended; the next poll shows how.
+      if (error?.response?.status !== 409) toast.error(apiError(error));
+    } finally {
+      void pollProgress();
+    }
+  };
 
   const handleSendClick = () => {
     if (!message.trim() || sending || generating) return;
@@ -438,17 +577,16 @@ const Builder: React.FC = () => {
     } : prev);
 
     try {
+      // 202: the edit runs in the background; progress polling shows it live.
       await api.post(`/api/project/edit/${projectId}`, { message: trimmed });
-      setCredits((c) => Math.max(0, c - EDIT_COST));
-      // ── FIX: do NOT set generating(true) here — let the next poll do it
-      //    based on the actual server response. Setting it here caused the
-      //    iframe key to recalculate against null code → blank screen. ────
       setShowPreview(true);
+      void pollProgress();
+      void fetchCredits();
     } catch (error: any) {
       toast.error(apiError(error));
     } finally {
       setSending(false);
-      // Trigger one immediate poll so the generating banner appears quickly
+      // Sync the chat with the server (user message and working marker).
       fetchProject(true);
     }
   };
@@ -498,8 +636,10 @@ const Builder: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const runText = runLabel(phase, stopping, !!project?.current_code, styling);
   const sidebarProps: SidebarProps = {
     activeTab, setActiveTab, project: project!, chatRef, sending, generating,
+    runText, stopping, onStop: stopRun,
     credits, message, setMessage, handleSendClick, handleKeyDown,
     rollback, rolling,
   };
@@ -523,6 +663,10 @@ const Builder: React.FC = () => {
       </div>
     </CenteredScreen>
   );
+
+  // A first run that ended without a page: show the failure state with "Try again".
+  const runFailed = runStatus === "idle" && !project.current_code && (outcome === "failed" || outcome === "stopped");
+  const showFrames = !!project.current_code || streamVisible;
 
   return (
     <div className="h-screen bg-[#030303] text-white flex flex-col overflow-hidden font-sans">
@@ -571,9 +715,9 @@ const Builder: React.FC = () => {
             <p className="text-sm font-semibold text-white truncate max-w-[100px] sm:max-w-[160px] md:max-w-[240px]">{project.name}</p>
             <p className="text-[10px] flex items-center gap-1">
               {generating ? (
-                <><Loader2 className="w-2.5 h-2.5 animate-spin text-purple-400" /><span className="text-purple-400">Generating…</span></>
-              ) : generationFailed ? (
-                <><AlertTriangle className="w-2.5 h-2.5 text-red-400" /><span className="text-red-400">Generation failed</span></>
+                <><Loader2 className="w-2.5 h-2.5 animate-spin text-purple-400" /><span className="text-purple-400">{runText}</span></>
+              ) : runFailed ? (
+                <><AlertTriangle className="w-2.5 h-2.5 text-red-400" /><span className="text-red-400">{outcome === "stopped" ? "Generation stopped" : "Generation failed"}</span></>
               ) : (
                 <><span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" /><span className="text-gray-500">Ready</span></>
               )}
@@ -591,6 +735,14 @@ const Builder: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {generating && (
+            <button onClick={stopRun} disabled={stopping}
+              className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+              {stopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{stopping ? "Stopping" : "Stop"}</span>
+            </button>
+          )}
+
           <div className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-bold ${
             credits < EDIT_COST ? "bg-red-500/10 border-red-500/20 text-red-400"
             : credits < 20 ? "bg-amber-500/10 border-amber-500/20 text-amber-400"
@@ -689,42 +841,57 @@ const Builder: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-auto flex items-start justify-center p-2 sm:p-4 bg-[#060606]">
-              {generating && !project.current_code ? (
-                <GeneratingPanel />
-              ) : generationFailed && !project.current_code ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-4 p-8">
-                  <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-                    <AlertTriangle className="w-6 h-6 text-red-400" />
-                  </div>
-                  <p className="text-sm text-gray-400">Generation failed. Your credits have been refunded.</p>
-                  <button onClick={() => navigate("/")}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors">
-                    Try again
-                  </button>
-                </div>
-              ) : !project.current_code ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-3">
-                  <Code2 className="w-12 h-12" />
-                  <p className="text-sm">No code generated yet.</p>
-                </div>
-              ) : showCode ? (
+              {showCode && project.current_code ? (
                 <div className="w-full h-full">
                   <pre className="text-xs text-gray-300 bg-black/40 border border-white/5 rounded-2xl p-4 sm:p-6 overflow-auto h-full whitespace-pre-wrap font-mono leading-relaxed" style={{ scrollbarWidth: "thin" }}>
                     {project.current_code}
                   </pre>
                 </div>
-              ) : (
-                <div className="transition-all duration-500 h-full rounded-2xl overflow-hidden border border-white/5 shadow-2xl bg-white"
+              ) : showFrames ? (
+                <div className="relative transition-all duration-500 h-full rounded-2xl overflow-hidden border border-white/5 shadow-2xl bg-white"
                   style={{ width: DEVICE_WIDTH[device], maxWidth: "100%" }}>
-                  {/* ── FIX: key is now stableVersionKey which only updates when
-                       a new completed version arrives — never during generation ── */}
+                  {project.current_code && (
+                    <iframe
+                      key={project.current_version_index ?? "initial"}
+                      srcDoc={withPreviewLinkGuard(project.current_code)}
+                      onLoad={onFinalFrameLoad}
+                      title="Preview"
+                      className="absolute inset-0 w-full h-full border-none"
+                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+                    />
+                  )}
+                  {/* Streaming frame: written with document.write while a run is building */}
                   <iframe
-                    key={stableVersionKey}
-                    srcDoc={project.current_code}
-                    title="Preview"
-                    className="w-full h-full border-none"
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    ref={streamFrameCallback}
+                    title="Live generation"
+                    className={`absolute inset-0 w-full h-full border-none bg-white ${streamVisible ? "" : "invisible"}`}
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
                   />
+                  {generating && phase === "thinking" && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 text-xs text-purple-200 bg-black/70 backdrop-blur-xl border border-purple-500/30 rounded-full px-3 py-1.5">
+                      <Loader2 className="w-3 h-3 animate-spin" /><span>{runText}</span>
+                    </div>
+                  )}
+                </div>
+              ) : generating || runStatus === null ? (
+                <GeneratingPanel label={runText} />
+              ) : runFailed ? (
+                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-4 p-8">
+                  <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+                    <AlertTriangle className="w-6 h-6 text-red-400" />
+                  </div>
+                  <p className="text-sm text-gray-400">
+                    {outcome === "stopped" ? "Generation stopped." : "Generation failed."} Your credits have been refunded.
+                  </p>
+                  <button onClick={() => navigate("/")}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors">
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-3">
+                  <Code2 className="w-12 h-12" />
+                  <p className="text-sm">No code generated yet.</p>
                 </div>
               )}
             </div>

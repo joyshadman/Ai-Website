@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Btn from "../components/Btn.tsx";
 import api from "@/configs/axios.ts";
+import { withPreviewLinkGuard } from "@/lib/previewLinks";
 import { toast } from "sonner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -170,10 +171,10 @@ const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) => {
                 style={{ width: iframeWidth, maxWidth: "100%" }}
               >
                 <iframe
-                  srcDoc={project.current_code}
+                  srcDoc={withPreviewLinkGuard(project.current_code)}
                   title={project.name}
                   className="w-full h-full border-none"
-                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
                 />
               </div>
             ) : (

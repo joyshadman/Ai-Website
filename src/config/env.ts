@@ -9,5 +9,5 @@ export function getApiBaseUrl(): string {
 
 export function getAppOrigin(): string {
   if (typeof window !== "undefined") return window.location.origin;
-  return import.meta.env.DEV ? "http://localhost:5173" : PRODUCTION_FRONTEND;
+  return import.meta.env.DEV ? "http://localhost:5174" : PRODUCTION_FRONTEND;
 }

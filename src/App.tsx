@@ -6,6 +6,7 @@ import Price from './Pages/Price'
 import Project from './Pages/Project'
 import Builder from './Pages/Builder'
 import EditorPage from './Pages/EditorPage'
+import SiteView from './Pages/SiteView'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import { Toaster } from "sonner"
@@ -72,14 +73,7 @@ const App = () => {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/preview/:projectId"
-          element={
-            <ProtectedRoute>
-              <Builder />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/preview/:projectId" element={<SiteView />} />
         <Route path="/editor/:projectId" element={<ProtectedRoute><EditorPage /></ProtectedRoute>} />
         <Route path="/auth/:pathname" element={<AuthPage />} />
         <Route
