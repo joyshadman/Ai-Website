@@ -8,7 +8,9 @@ export type ComponentType =
   | 'gallery' | 'slider' | 'carousel'
   | 'map' | 'code-block' | 'html-embed'
   /** Draws `globalStyles.logo` (spec 0008); no props of its own, nothing when the site has no logo. */
-  | 'logo';
+  | 'logo'
+  /** One real HTML element of a generated site (spec 0013). */
+  | 'element';
 
 export type Device = 'desktop' | 'tablet' | 'mobile';
 
@@ -77,6 +79,12 @@ export interface EditorComponent {
   className?: string;
   /** Entrance and hover presets (spec 0004); never on `html-embed`. */
   animation?: ElementAnimation;
+  /** `element` only (spec 0013): the real tag, or `#text` for loose text. */
+  tag?: string;
+  /** `element` only: every other attribute except `class`, `style`, and `data-apx-*`. */
+  attrs?: Record<string, string>;
+  /** `element` only: the style properties changed in the styles panel. */
+  editedStyles?: string[];
 }
 
 export type EntrancePreset = 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'zoom-in';
@@ -103,6 +111,11 @@ export interface SiteStyles {
   direction?: "minimal" | "bold" | "editorial";
   /** The site logo (spec 0008): cleaner output plus its source. Absent means no logo; `null` in a save removes it. */
   logo?: { svg: string; source: "ai" | "user" } | null;
+  /** Set when the site could not be imported (spec 0013): the editor shows it read only. */
+  importFailed?: boolean;
+  /** The page's `<title>` and description meta (spec 0013). */
+  title?: string;
+  description?: string;
 }
 
 /** An uploaded file in the project's media library (spec 0006); `url` is always `/media/<key>`. */

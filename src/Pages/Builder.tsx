@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth-client";
 import api from "@/configs/axios.ts";
 import { attachPreviewLinkGuard, withPreviewLinkGuard } from "@/lib/previewLinks";
 import { toast } from "sonner";
+import RefillCountdown, { type RefillInfo } from "@/components/RefillCountdown";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ type Device = "desktop" | "tablet" | "phone";
 type Tab    = "chat" | "versions";
 
 type RunStatus  = "running" | "idle";
-type RunPhase   = "thinking" | "writing";
+type RunPhase   = "thinking" | "writing" | "switching" | "applying";
 type RunOutcome = "done" | "failed" | "stopped" | "none";
 
 /** `GET /api/project/progress/:projectId` (spec 0001) */
@@ -71,6 +72,8 @@ const DEVICE_WIDTH: Record<Device, string> = {
 };
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
+
+const NOT_ENOUGH_CREDITS = "Not enough credits. Your credits refill at midnight UTC.";
 
 const apiError = (error: any): string =>
   error?.response?.data?.error   ||
@@ -104,6 +107,8 @@ function insideStyle(html: string): boolean {
 
 const runLabel = (phase: RunPhase, stopping: boolean, hasCode: boolean, styling: boolean): string =>
   stopping ? "Stopping…"
+  : phase === "switching" ? "Trying another AI model…"
+  : phase === "applying" ? "Applying your change…"
   : styling ? "Styling your site…"
   : phase === "writing" ? "Building live…"
   : hasCode ? "Planning your changes…"
@@ -192,8 +197,8 @@ const GeneratingPanel: React.FC<{ label: string }> = ({ label }) => (
 );
 
 const CreditConfirmDialog: React.FC<{
-  credits: number; onConfirm: () => void; onCancel: () => void;
-}> = ({ credits, onConfirm, onCancel }) => {
+  credits: number; refillCountdown: React.ReactNode; onConfirm: () => void; onCancel: () => void;
+}> = ({ credits, refillCountdown, onConfirm, onCancel }) => {
   const insufficient = credits < EDIT_COST;
   return (
     <AnimatePresence>
@@ -216,9 +221,12 @@ const CreditConfirmDialog: React.FC<{
           </div>
           <h3 className="text-white font-semibold text-sm mb-1">{insufficient ? "Not enough credits" : "This will use credits"}</h3>
           {insufficient ? (
-            <p className="text-gray-400 text-xs leading-relaxed mb-5">
-              You need <span className="text-white font-semibold">{EDIT_COST} credits</span> to make an edit, but you only have <span className="text-red-400 font-semibold">{credits}</span>.
-            </p>
+            <div className="text-gray-400 text-xs leading-relaxed mb-5">
+              <p>{NOT_ENOUGH_CREDITS}</p>
+              <p className="mt-2">
+                An edit costs <span className="text-white font-semibold">{EDIT_COST} credits</span>, and you have <span className="text-red-400 font-semibold">{credits}</span>. {refillCountdown}
+              </p>
+            </div>
           ) : (
             <p className="text-gray-400 text-xs leading-relaxed mb-5">
               Making this edit will cost <span className="text-purple-300 font-semibold">{EDIT_COST} credits</span>. You currently have <span className="text-white font-semibold">{credits} credits</span> remaining.
@@ -261,6 +269,7 @@ interface SidebarProps {
   stopping: boolean;
   onStop: () => void;
   credits: number;
+  refillCountdown: React.ReactNode;
   message: string;
   setMessage: (m: string) => void;
   handleSendClick: () => void;
@@ -272,7 +281,7 @@ interface SidebarProps {
 const SidebarPanel: React.FC<SidebarProps> = ({
   activeTab, setActiveTab, project, chatRef, sending, generating,
   runText, stopping, onStop,
-  credits, message, setMessage, handleSendClick, handleKeyDown,
+  credits, refillCountdown, message, setMessage, handleSendClick, handleKeyDown,
   rollback, rolling,
 }) => (
   <div className="flex flex-col h-full">
@@ -324,6 +333,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
                 <Zap className="w-3 h-3" />
                 <span>Each edit costs <span className="text-purple-400 font-semibold">{EDIT_COST} credits</span></span>
                 <span className="ml-auto">You have <span className={credits < EDIT_COST ? "text-red-400" : "text-white"}>{credits}</span></span>
+                {refillCountdown}
               </div>
             )}
             <div className="flex gap-2 items-end bg-white/5 border border-white/10 rounded-2xl p-2 focus-within:border-purple-500/40 transition-colors">
@@ -369,6 +379,7 @@ const Builder: React.FC = () => {
 
   const [project,    setProject]    = useState<Project | null>(null);
   const [credits,    setCredits]    = useState<number>(0);
+  const [refill,     setRefill]     = useState<RefillInfo | null>(null);
   const [loading,    setLoading]    = useState(true);
   const [message,    setMessage]    = useState("");
   const [sending,    setSending]    = useState(false);
@@ -411,8 +422,9 @@ const Builder: React.FC = () => {
 
   const fetchCredits = useCallback(async () => {
     try {
-      const { data } = await api.get<{ credits: number }>("/api/user/credit");
+      const { data } = await api.get<{ credits: number; refillTo: number; refillInMs: number }>("/api/user/credit");
       setCredits(data.credits ?? 0);
+      setRefill({ refillTo: data.refillTo, refillInMs: data.refillInMs, receivedAt: Date.now() });
     } catch { /* silent */ }
   }, []);
 
@@ -556,6 +568,7 @@ const Builder: React.FC = () => {
     if (!message.trim() || sending || generating) return;
     if (!session?.user) return void toast.error("Please sign in");
     setPendingMsg(message.trim());
+    void fetchCredits();
   };
 
   const confirmSend = async () => {
@@ -637,10 +650,11 @@ const Builder: React.FC = () => {
   };
 
   const runText = runLabel(phase, stopping, !!project?.current_code, styling);
+  const refillCountdown = <RefillCountdown credits={credits} refill={refill} onElapsed={fetchCredits} className="whitespace-nowrap" />;
   const sidebarProps: SidebarProps = {
     activeTab, setActiveTab, project: project!, chatRef, sending, generating,
     runText, stopping, onStop: stopRun,
-    credits, message, setMessage, handleSendClick, handleKeyDown,
+    credits, refillCountdown, message, setMessage, handleSendClick, handleKeyDown,
     rollback, rolling,
   };
 
@@ -672,7 +686,7 @@ const Builder: React.FC = () => {
     <div className="h-screen bg-[#030303] text-white flex flex-col overflow-hidden font-sans">
 
       {pendingMsg !== null && (
-        <CreditConfirmDialog credits={credits} onConfirm={confirmSend} onCancel={() => setPendingMsg(null)} />
+        <CreditConfirmDialog credits={credits} refillCountdown={refillCountdown} onConfirm={confirmSend} onCancel={() => setPendingMsg(null)} />
       )}
 
       {/* Mobile sidebar drawer */}
@@ -749,6 +763,7 @@ const Builder: React.FC = () => {
             : "bg-purple-500/10 border-purple-500/20 text-purple-300"
           }`}>
             <Zap className="w-3.5 h-3.5" /><span>{credits}</span>
+            <RefillCountdown credits={credits} refill={refill} onElapsed={fetchCredits} className="hidden sm:inline font-medium whitespace-nowrap" />
           </div>
 
           <button onClick={() => setShowPreview((v) => !v)}
@@ -867,7 +882,7 @@ const Builder: React.FC = () => {
                     className={`absolute inset-0 w-full h-full border-none bg-white ${streamVisible ? "" : "invisible"}`}
                     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
                   />
-                  {generating && phase === "thinking" && (
+                  {generating && phase !== "writing" && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 text-xs text-purple-200 bg-black/70 backdrop-blur-xl border border-purple-500/30 rounded-full px-3 py-1.5">
                       <Loader2 className="w-3 h-3 animate-spin" /><span>{runText}</span>
                     </div>

@@ -7,6 +7,7 @@ import Btn from "./Btn";
 import { authClient } from "@/lib/auth-client";
 import { UserButton } from "@daveyplate/better-auth-ui"
 import api from "@/configs/axios";
+import RefillCountdown, { type RefillInfo } from "./RefillCountdown";
 
 
 const Navbar: React.FC = () => {
@@ -14,18 +15,19 @@ const Navbar: React.FC = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [credits, setCredits] = useState<number | null>(null);
+  const [refill, setRefill] = useState<RefillInfo | null>(null);
 
   const { data: session } = authClient.useSession();
 
   const getcredits = async () => {
     try {
-      const { data } = await api.get<{ credits: number }>("/api/user/credit");
+      const { data } = await api.get<{ credits: number; refillTo: number; refillInMs: number }>("/api/user/credit");
       setCredits(data.credits);
+      setRefill({ refillTo: data.refillTo, refillInMs: data.refillInMs, receivedAt: Date.now() });
     } catch (error: unknown) {
       console.error(
         error instanceof Error ? error.message : "Could not load credits"
       );
-      setCredits(0);
     }
   };
 
@@ -34,6 +36,7 @@ const Navbar: React.FC = () => {
       getcredits();
     } else {
       setCredits(null);
+      setRefill(null);
     }
   }, [session?.user?.id, location.pathname]);
 
@@ -88,6 +91,7 @@ const Navbar: React.FC = () => {
                     {credits === null ? "—" : credits}
                   </span>
                 </div>
+                <RefillCountdown credits={credits} refill={refill} onElapsed={getcredits} className="text-gray-400 text-xs whitespace-nowrap" />
                 <UserButton size="icon" />
               </div>
             )}
@@ -138,13 +142,14 @@ const Navbar: React.FC = () => {
                     Sign Up / Login
                   </Btn>
                 ) : (
-                  <div className="flex items-center justify-center gap-3">
+                  <div className="flex flex-wrap items-center justify-center gap-3">
                     <div className="flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-full px-4 py-2">
                       <Zap size={14} className="text-yellow-400 fill-yellow-400" />
                       <span className="text-white text-sm font-semibold">
                         {credits === null ? "—" : credits} credits
                       </span>
                     </div>
+                    <RefillCountdown credits={credits} refill={refill} onElapsed={getcredits} className="text-gray-400 text-sm whitespace-nowrap" />
                     <UserButton size="icon" />
                   </div>
                 )}

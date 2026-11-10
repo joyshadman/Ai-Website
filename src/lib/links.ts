@@ -8,7 +8,7 @@ import type { EditorComponent, ElementLink, LinkKind, NavItem, Page } from "@/ty
 
 /** Element types that can carry a `link`; also the section link target list. */
 export const LINKABLE_TYPES: ReadonlySet<string> = new Set([
-  "button", "text", "heading", "image", "icon", "card", "container", "section", "row", "column",
+  "button", "text", "heading", "image", "icon", "card", "container", "section", "row", "column", "element",
 ]);
 
 /** Types whose built in CTA button takes `ctaLink`. */

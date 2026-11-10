@@ -1,10 +1,20 @@
-import { useParams } from "react-router-dom"
+import { useParams, useSearchParams } from "react-router-dom"
 import { AuthView } from "@daveyplate/better-auth-ui"
 import { motion, AnimatePresence } from "framer-motion"
 import { CheckCircle2, Sparkles, Zap, Shield } from "lucide-react"
 
+// Google's redirect carries the API's refusal with underscores for spaces. Only these are shown.
+const SIGNUP_REFUSALS = [
+  "An account already exists for this email address. Please sign in with the address you first used.",
+  "Please use a permanent email address.",
+  "Too many new accounts from this network today. Please try again tomorrow.",
+]
+
 export default function AuthPage() {
   const { pathname } = useParams()
+  const [searchParams] = useSearchParams()
+  const returnedError = searchParams.get("error")?.replaceAll("_", " ") ?? ""
+  const signupRefusal = SIGNUP_REFUSALS.includes(returnedError) ? returnedError : null
 
   return (
     <main className="flex min-h-screen w-full overflow-x-hidden" style={{ background: "#080808", fontFamily: "'DM Sans', sans-serif" }}>
@@ -251,6 +261,11 @@ export default function AuthPage() {
             style={{ maxWidth: 380 }}
           >
             <div className="card-glass rounded-2xl p-8">
+              {signupRefusal && (
+                <div role="alert" className="mb-6 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-[13px] leading-relaxed text-red-300">
+                  {signupRefusal}
+                </div>
+              )}
               <div className="dark">
                 <AuthView pathname={pathname} />
               </div>
