@@ -1,19 +1,27 @@
-import React, { useState } from "react";
+import React from "react";
 import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import { 
   Check, 
+  Clock,
   ShieldCheck, 
   HelpCircle 
 } from "lucide-react";
 import Btn from "../components/Btn.tsx";
 
+// Paid plans are shown but cannot be bought yet: the API's purchase route
+// is not built, so no button on this page may lead to it.
 interface PricingPlan {
   title: string;
-  price: string;
+  // Monthly price in dollars. Left out for a plan that is coming soon.
+  price?: string;
   description?: string;
   features?: string[];
   variant?: "primary" | "secondary" | "outline" | "glass" | "ghost";
   isPopular?: boolean;
+  comingSoon?: boolean;
+  cta?: string;
+  onSelect?: () => void;
 }
 
 interface PricingCardProps extends PricingPlan {}
@@ -24,7 +32,10 @@ const PricingCard: React.FC<PricingCardProps> = ({
   description, 
   features, 
   variant, 
-  isPopular 
+  isPopular,
+  comingSoon,
+  cta,
+  onSelect,
 }) => (
   <motion.div
     initial={{ opacity: 0, y: 30 }}
@@ -36,9 +47,15 @@ const PricingCard: React.FC<PricingCardProps> = ({
         : "bg-white/[0.02] border-white/10 hover:border-white/20"
     }`}
   >
-    {isPopular && (
+    {isPopular && !comingSoon && (
       <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-full text-[10px] font-black uppercase tracking-[0.2em] text-white">
-        Most Evolved
+        Available now
+      </div>
+    )}
+    {comingSoon && (
+      <div className="absolute -top-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-4 py-1 bg-[#030303] border border-white/15 rounded-full text-[10px] font-black uppercase tracking-[0.2em] text-gray-300 whitespace-nowrap">
+        <Clock className="w-3 h-3" aria-hidden="true" />
+        Coming soon
       </div>
     )}
 
@@ -48,11 +65,17 @@ const PricingCard: React.FC<PricingCardProps> = ({
     </div>
 
     <div className="mb-8 flex items-baseline gap-1">
-      <span className="text-5xl font-black text-white">${price || "0"}</span>
-      <span className="text-gray-500 text-sm font-medium">/month</span>
+      {comingSoon ? (
+        <span className="text-5xl font-black text-white/40">Soon</span>
+      ) : (
+        <>
+          <span className="text-5xl font-black text-white">${price || "0"}</span>
+          <span className="text-gray-500 text-sm font-medium">/month</span>
+        </>
+      )}
     </div>
 
-    <div className="space-y-4 mb-10">
+    <div className={`space-y-4 mb-10 ${comingSoon ? "opacity-60" : ""}`}>
       {features && features.length > 0 ? (
         features.map((feature, i) => (
           <div key={i} className="flex items-center gap-3">
@@ -73,38 +96,52 @@ const PricingCard: React.FC<PricingCardProps> = ({
       variant={variant || "outline"} 
       fullWidth 
       size="lg"
-      className={isPopular ? "shadow-lg shadow-purple-500/20" : ""}
+      disabled={comingSoon}
+      aria-disabled={comingSoon}
+      onClick={comingSoon ? undefined : onSelect}
+      className={isPopular && !comingSoon ? "shadow-lg shadow-purple-500/20" : ""}
     >
-      Initialize {title}
+      {comingSoon ? "Coming soon" : cta || `Choose ${title}`}
     </Btn>
   </motion.div>
 );
 
 const Price: React.FC = () => {
-  const [plans] = useState<PricingPlan[]>([
+  const navigate = useNavigate();
+
+  // Free plan numbers follow spec 0014 (daily free credit refill).
+  const plans: PricingPlan[] = [
     {
-      title: "Free Package",
+      title: "Free",
       price: "0",
-      description: "Perfect for exploring the neural workspace.",
-      variant: "outline",
-      features: ["1 AI Website", "Basic Analytics", "Community Support"]
-    },
-    {
-      title: "Premium Package",
-      price: "Upcoming",
-      description: "The standard for professional creators.",
+      description: "Everything you need to build and publish a site today. No card needed.",
       variant: "secondary",
       isPopular: true,
-      features: ["Unlimited Websites", "Advanced AI Training", "Priority Edge Hosting", "Custom Domains"]
+      cta: "Start building free",
+      onSelect: () => navigate("/"),
+      features: [
+        "20 credits when you sign up",
+        "Each AI generation or edit uses 5 credits",
+        "Credits refill to 20 every day at midnight UTC",
+        "Up to 10 generations a day",
+        "Visual editor and publishing included",
+      ],
     },
     {
-      title: "Luxury Package",
-      price: "Upcoming",
-      description: "Unrestricted computational power.",
+      title: "Premium",
+      comingSoon: true,
+      description: "For creators who build often. Not available to buy yet.",
       variant: "outline",
-      features: ["Everything in Premium", "Dedicated Neural Weights", "24/7 Core Team Access", "White-label Options"]
-    }
-  ]);
+      features: ["More credits every day", "More websites", "Custom domains", "Priority generation"],
+    },
+    {
+      title: "Luxury",
+      comingSoon: true,
+      description: "For teams and agencies. Not available to buy yet.",
+      variant: "outline",
+      features: ["Everything in Premium", "Team access", "White label options", "Direct support"],
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[#030303] text-white pt-32 pb-20 px-6 font-sans selection:bg-purple-500/30">
@@ -119,8 +156,8 @@ const Price: React.FC = () => {
               Pricing <span className="text-purple-500">overview</span>
             </h1>
             <p className="text-gray-400 max-w-2xl mx-auto text-lg md:text-xl">
-              Select the computational power your vision requires. <br className="hidden md:block" />
-              Scale your digital presence with neural precision.
+              Building is free today. <br className="hidden md:block" />
+              Paid plans are coming soon, so there is nothing to buy yet.
             </p>
           </motion.div>
         </div>

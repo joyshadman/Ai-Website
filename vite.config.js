@@ -3,10 +3,10 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
-// Uploaded media (spec 0006): `/media/<key>` goes to the bucket, like Vercel's rewrite in production.
-// MEDIA_PROXY_TARGET is `<AWS_ENDPOINT_URL_S3 of your dev branch>/media`; without it /media is not proxied.
+// Uploaded media (spec 0006): `/media/<key>` goes to the API, which redirects to the bucket (same as
+// Vercel's rewrite in production). Set MEDIA_PROXY_TARGET (`<AWS_ENDPOINT_URL_S3>/<bucket>`) to skip the API.
 function mediaProxy(target) {
-  if (!target) return {}
+  if (!target) return { '/media': { target: 'http://localhost:5000', changeOrigin: false } }
   const url = new URL(target)
   const base = url.pathname.replace(/\/$/, '')
   return {

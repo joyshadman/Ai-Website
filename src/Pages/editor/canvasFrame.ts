@@ -66,3 +66,15 @@ export function syncFrame(doc: Document, html: string, skip: Element | null) {
   syncHead(doc, next);
   syncChildren(doc, doc.body, next.body, skip);
 }
+
+/* Typing in place (spec 0015): the open edit session, so editor actions can save it first (AC-13). */
+let finishEdit: (() => boolean) | null = null;
+
+export function registerCanvasEdit(finish: (() => boolean) | null) {
+  finishEdit = finish;
+}
+
+/** Saves typing in progress on the frame canvas as its own undo step. True when an edit was open. */
+export function finishCanvasEdit(): boolean {
+  return finishEdit ? finishEdit() : false;
+}

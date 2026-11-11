@@ -17,9 +17,8 @@ export default function AuthPage() {
   const signupRefusal = SIGNUP_REFUSALS.includes(returnedError) ? returnedError : null
 
   return (
-    <main className="flex min-h-screen w-full overflow-x-hidden" style={{ background: "#080808", fontFamily: "'DM Sans', sans-serif" }}>
+    <main className="flex min-h-screen w-full overflow-x-hidden" style={{ background: "#030303", fontFamily: "'Figtree Variable', sans-serif" }}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Syne:wght@700;800&display=swap');
 
         .auth-glow {
           background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(139,92,246,0.25), transparent);
@@ -134,7 +133,7 @@ export default function AuthPage() {
         .auth-shell a { color: #a78bfa !important; font-size: 13px !important; }
         .auth-shell a:hover { color: #c4b5fd !important; }
         .auth-shell h1, .auth-shell h2, .auth-shell h3 {
-          font-family: 'Syne', sans-serif !important;
+          font-family: 'Figtree Variable', sans-serif !important;
           color: #fff !important;
           font-size: 22px !important;
           font-weight: 800 !important;
@@ -175,7 +174,7 @@ export default function AuthPage() {
       `}</style>
 
       {/* ── Left Panel ───────────────────────────────────────────────────── */}
-      <section className="relative hidden lg:flex w-1/2 flex-col justify-between overflow-hidden border-r border-white/[0.06] bg-[#050505] p-16 grid-bg">
+      <section className="relative hidden lg:flex w-1/2 flex-col justify-between overflow-hidden border-r border-white/[0.06] bg-white/[0.02] p-16 grid-bg">
 
         {/* Orbs */}
         <div className="orb w-[500px] h-[500px] bg-violet-600/20 -top-32 -left-32" />
@@ -187,7 +186,7 @@ export default function AuthPage() {
             <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#7c3aed,#6d28d9)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
               <Sparkles size={16} color="#fff" />
             </div>
-            <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: 16, color: "#fff", letterSpacing: "-0.02em" }}>
+            <span style={{ fontFamily: "'Figtree Variable', sans-serif", fontWeight: 800, fontSize: 16, color: "#fff", letterSpacing: "-0.02em" }}>
               Apexium
             </span>
           </div>
@@ -199,7 +198,7 @@ export default function AuthPage() {
               AI-Powered Platform
             </div>
 
-            <h1 style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: "clamp(36px,4vw,52px)", lineHeight: 1.1, color: "#fff", letterSpacing: "-0.03em", marginBottom: 20 }}>
+            <h1 style={{ fontFamily: "'Figtree Variable', sans-serif", fontWeight: 800, fontSize: "clamp(36px,4vw,52px)", lineHeight: 1.1, color: "#fff", letterSpacing: "-0.03em", marginBottom: 20 }}>
               The future of<br />
               <span style={{ background: "linear-gradient(135deg, #a78bfa, #818cf8)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
                 the web
@@ -245,7 +244,7 @@ export default function AuthPage() {
           <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#7c3aed,#6d28d9)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Sparkles size={16} color="#fff" />
           </div>
-          <span style={{ fontFamily: "'Syne', sans-serif", fontWeight: 800, fontSize: 18, color: "#fff", letterSpacing: "-0.02em" }}>
+          <span style={{ fontFamily: "'Figtree Variable', sans-serif", fontWeight: 800, fontSize: 18, color: "#fff", letterSpacing: "-0.02em" }}>
             Apexium
           </span>
         </div>

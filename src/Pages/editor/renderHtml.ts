@@ -1,4 +1,4 @@
-import { type ExportState, elementAttrs, renderElement, siteDocument } from "@/lib/siteStyles";
+import { type ExportState, type InlineLinkResolver, elementAttrs, inlineLinkResolver, renderElement, siteDocument } from "@/lib/siteStyles";
 import { type SiteLogo, logoMarkup } from "@/lib/logo";
 import type { Page, ElementLink, EditorComponent, SiteStyles } from "@/types/editor";
 import { walkComponents, isValidAnchor, normalizeUrl, isMediaFileUrl, cleanDownloadName, escapeAttr, LINKABLE_TYPES, PAGE_SWITCHER_SCRIPT, withStartHash } from "@/lib/links";
@@ -17,6 +17,8 @@ interface RenderCtx {
   logoCopies: number;
   /** Adds `data-editor-id` to every element, for the frame canvas (spec 0013). */
   editor: boolean;
+  /** Inline Page and Section links inside text blocks (spec 0015). */
+  resolveLink: InlineLinkResolver;
 }
 
 /** One more copy of the site logo, or nothing when the site has none. */
@@ -34,7 +36,7 @@ function buildRenderCtx(pages: Page[], logo: SiteLogo | null = null, editor = fa
       }
     });
   }
-  return { pageSlugs, anchors, state: { styled: [], animated: false }, logo, logoCopies: 0, editor };
+  return { pageSlugs, anchors, state: { styled: [], animated: false }, logo, logoCopies: 0, editor, resolveLink: inlineLinkResolver(pageSlugs, anchors) };
 }
 
 function linkAttrs(link: ElementLink | undefined, ctx: RenderCtx): string | null {
@@ -65,7 +67,7 @@ const renderComponentHtml = (comp: EditorComponent, ctx: RenderCtx, insideLink: 
   // Real elements keep their real spacing, so nothing is added between their children.
   const childrenHtml = comp.children.filter(c => !c.hidden).map(c => renderComponentHtml(c, ctx, inLink)).join(comp.type === "element" ? "" : "\n");
   if (comp.type === "element") {
-    return renderElement(comp, { link: ownLink, children: childrenHtml, anchor: ctx.anchors.get(comp.id)?.anchor, state: ctx.state, editor: ctx.editor });
+    return renderElement(comp, { link: ownLink, children: childrenHtml, anchor: ctx.anchors.get(comp.id)?.anchor, state: ctx.state, editor: ctx.editor, resolveLink: ctx.resolveLink });
   }
   const propsStr = Object.entries(comp.props).filter(([, v]) => v && typeof v !== "object").map(([k, v]) => `${k}="${v}"`).join(" ");
   const box = (tag: string, content: string, withProps: boolean): string => {

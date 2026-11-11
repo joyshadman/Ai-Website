@@ -4,10 +4,11 @@ import type { ElementKind } from "@/lib/siteStyles";
 import { type SectionTarget, type ChooseImage, type ChooseFile, ChooseButton, GalleryListEditor, LinkEditor, NavItemsEditor, MotionEditor } from "./elementEditors";
 import { readCollapsed, type SectionKey, writeCollapsed, SECTION_STYLE_KEYS, FLEX_KEYS, GRID_KEYS, CONTENT_TYPES, NO_TYPOGRAPHY } from "./styleSections";
 import { LINKABLE_TYPES, CTA_TYPES } from "@/lib/links";
-import { elementKind, escapeText, layeredStyles, withoutInlineStyle } from "@/lib/siteStyles";
+import { elementKind, escapeText, layeredStyles } from "@/lib/siteStyles";
 import { StyleRow, StyleInput, SelectInput, NumberInput, ColorInput, PanelSection } from "./fields";
 import { AlignLeft, AlignCenter, AlignRight } from "lucide-react";
 import { COMPONENT_LABELS } from "./constants";
+import { applyStylePatch } from "./stylePatch";
 
 const PANEL_INPUT = "w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-purple-500/40";
 
@@ -72,34 +73,7 @@ export const StylesPanel: React.FC<{
   };
   // The panel shows layered values and writes only this device's delta (spec 0003 AC-9).
   const s = layeredStyles(component.styles, device);
-  const updateStyles = (patch: Partial<Record<keyof StyleProperties, any>>) => {
-    const own: StyleProperties = { ...(component.styles[device] ?? {}) };
-    const below = device === "desktop" ? {} : layeredStyles(component.styles, device === "mobile" ? "tablet" : "desktop");
-    // Recorded per device, so a tablet change never exports the imported desktop value (spec 0013 AC-15).
-    const edits = new Set(component.editedStyles ?? []);
-    // An inline value beats every rule, so an edited property has to leave the attribute (AC-16).
-    let inline = component.attrs?.style ?? "";
-    for (const [k, value] of Object.entries(patch)) {
-      const key = k as keyof StyleProperties;
-      // Clearing a field, or matching the layer below, removes the override.
-      const cleared = value === "" || value === undefined || value === null;
-      if (cleared || (device !== "desktop" && below[key] === value)) {
-        delete own[key];
-        edits.delete(`${device}:${k}`);
-        if (cleared && device === "desktop") inline = withoutInlineStyle(inline, k);
-      } else {
-        (own as any)[key] = value;
-        edits.add(`${device}:${k}`);
-        const without = withoutInlineStyle(inline, k);
-        // The old inline value still applies on desktop, now as a rule.
-        if (without !== inline && device !== "desktop") edits.add(`desktop:${k}`);
-        inline = without;
-      }
-    }
-    const { style: _style, ...otherAttrs } = component.attrs ?? {};
-    const editedStyles = isElement ? { editedStyles: [...edits], attrs: inline ? { ...otherAttrs, style: inline } : otherAttrs } : {};
-    onUpdate({ ...component, ...editedStyles, styles: { ...component.styles, [device]: own } });
-  };
+  const updateStyles = (patch: Partial<Record<keyof StyleProperties, any>>) => onUpdate(applyStylePatch(component, device, patch));
   const updateStyle = (key: keyof StyleProperties, value: any) => updateStyles({ [key]: value });
   const updateProp = (key: string, value: any) => { onUpdate({ ...component, props: { ...component.props, [key]: value } }); };
   const updateAttr = (key: string, value: string) => { onUpdate({ ...component, attrs: { ...component.attrs, [key]: value } }); };

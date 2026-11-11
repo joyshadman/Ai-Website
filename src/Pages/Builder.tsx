@@ -11,6 +11,7 @@ import { authClient } from "@/lib/auth-client";
 import api from "@/configs/axios.ts";
 import { attachPreviewLinkGuard, withPreviewLinkGuard } from "@/lib/previewLinks";
 import { toast } from "sonner";
+import { setPublished } from "@/lib/publish";
 import RefillCountdown, { type RefillInfo } from "@/components/RefillCountdown";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -619,13 +620,10 @@ const Builder: React.FC = () => {
   const togglePublish = async () => {
     if (!project) return;
     setPublishing(true);
-    try {
-      await api.put(`/api/project/published/${projectId}`);
-      const nowPublished = !project.isPublished;
-      setProject((prev) => prev ? { ...prev, isPublished: nowPublished } : prev);
-      toast.success(nowPublished ? "Project published!" : "Project unpublished");
-    } catch (error: any) { toast.error(apiError(error)); }
-    finally { setPublishing(false); }
+    // The shared publish action (spec 0016): explicit state, share link on publish.
+    const nowPublished = await setPublished(projectId!, !project.isPublished);
+    if (nowPublished !== null) setProject((prev) => prev ? { ...prev, isPublished: nowPublished } : prev);
+    setPublishing(false);
   };
 
   const rollback = async (versionId: string) => {

@@ -1,33 +1,21 @@
 import { AccountSettingsCards } from '@daveyplate/better-auth-ui'
 
-const Setting = () => {
-    const midnightStyles = {
-        base: 'bg-indigo-950/20 backdrop-blur-sm ring-1 ring-indigo-500/30 max-w-2xl mx-auto rounded-xl border-none shadow-2xl',
-        footer: 'bg-indigo-950/40 border-t border-indigo-500/20'
-    };
-
-    return (
-        <div className="min-h-screen bg-[#02020a] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-900/20 via-[#02020a] to-[#02020a] text-slate-100 py-12 px-4">
-            <div className="w-full max-w-2xl mx-auto space-y-10 mt-50">
-                
-                <div className="space-y-2">
-                    <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
-                        Account Settings
-                    </h1>
-                    <p className="text-indigo-300/60 font-medium">
-                        Manage your name, email and security preferences.
-                    </p>
-                </div>
-                <div className="w-full">
-                    <AccountSettingsCards 
-                        classNames={{
-                            card: midnightStyles
-                        }}
-                    />
-                </div>
-            </div>
-        </div>
-    )
+// Same surfaces as the rest of the app: #030303 page, glass cards, purple accent, Figtree (scope feature 14).
+const cardStyles = {
+    base: 'bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl text-white',
+    footer: 'bg-white/[0.02] border-t border-white/10',
 }
+
+const Setting = () => (
+    <div className="min-h-screen bg-[#030303] text-white pt-32 pb-20 px-6 font-sans selection:bg-purple-500/30">
+        <div className="w-full max-w-2xl mx-auto space-y-10">
+            <div>
+                <h1 className="text-5xl font-black tracking-tighter mb-4">Account settings</h1>
+                <p className="text-gray-400">Manage your name, email, and security preferences.</p>
+            </div>
+            <AccountSettingsCards classNames={{ card: cardStyles }} />
+        </div>
+    </div>
+)
 
 export default Setting

@@ -1,4 +1,4 @@
-import type { EditorComponent } from "@/types/editor";
+import type { EditorComponent, MediaAsset } from "@/types/editor";
 import { hasOwnLink, hasLinkedAncestor, hasLinkedDescendant, stripAnchors } from "@/lib/links";
 import { CONTAINER_TYPES, uid, COMPONENT_LABELS, defaultProps } from "./constants";
 import { sanitizeAnimation } from "@/lib/animations";
@@ -159,4 +159,36 @@ export function sanitizePasted(comp: EditorComponent): EditorComponent {
     ...(clean ? { animation: clean } : {}),
     children: comp.children.map(sanitizePasted),
   };
+}
+
+/** Alt text from a file name: only the last extension goes (`photo.final.png` gives `photo.final`). */
+export function altFromFileName(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot > 0 ? fileName.slice(0, dot) : fileName;
+}
+
+/**
+ * Spec 0015 AC-12: a new source for an image element. `srcset` and `sizes` go so the new image shows,
+ * an empty alt is filled from the file name, and a `picture` parent loses its `source` children.
+ */
+export function applyImageSwap(comps: EditorComponent[], id: string, asset: Pick<MediaAsset, "url" | "fileName">): EditorComponent[] {
+  const node = findComponent(comps, id);
+  if (!node || node.type !== "element") return comps;
+  const attrs: Record<string, string> = {};
+  let altKey: string | null = null;
+  for (const [name, value] of Object.entries(node.attrs ?? {})) {
+    const lower = name.toLowerCase();
+    if (lower === "srcset" || lower === "sizes" || lower === "src") continue;
+    if (lower === "alt") altKey = name;
+    attrs[name] = value;
+  }
+  attrs.src = asset.url;
+  if (!altKey || !attrs[altKey].trim()) attrs[altKey ?? "alt"] = altFromFileName(asset.fileName);
+  let next = replaceComponent(comps, id, c => ({ ...c, attrs }));
+  const parentId = locate(next, id)?.parentId;
+  const parent = parentId ? findComponent(next, parentId) : null;
+  if (parent?.type === "element" && parent.tag === "picture") {
+    next = replaceComponent(next, parent.id, p => ({ ...p, children: p.children.filter(c => !(c.type === "element" && c.tag === "source")) }));
+  }
+  return next;
 }

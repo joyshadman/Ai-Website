@@ -1,18 +1,20 @@
 import React, { useState, useReducer, useRef, useCallback, useMemo, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import type { Page, Device, EditorComponent, SiteStyles, MediaAsset, ComponentType } from "@/types/editor";
+import type { Page, Device, EditorComponent, SiteStyles, MediaAsset, ComponentType, StyleProperties } from "@/types/editor";
 import { historyReducer } from "./editor/history";
 import { type PickerMode, MediaPicker } from "./editor/MediaPicker";
-import type { ChooseImage, ChooseFile } from "./editor/elementEditors";
+import type { ChooseImage, ChooseFile, SectionTarget } from "./editor/elementEditors";
 import { canvasStyle, editorFontLinks } from "@/lib/siteStyles";
-import { canvasElement } from "./editor/canvasFrame";
+import { canvasElement, finishCanvasEdit } from "./editor/canvasFrame";
 import { CanvasFrame } from "./editor/CanvasFrame";
-import { findComponent, locate, ancestorsOf, replaceComponent, insertionPoint, linkConflict, LINK_REFUSAL, moveAllowed, insertAt, type Placement, moveTo, removeComponent, cloneComponents, cloneWithNewIds, isEditorComponent, sanitizePasted } from "./editor/tree";
+import { findComponent, locate, ancestorsOf, replaceComponent, insertionPoint, linkConflict, LINK_REFUSAL, moveAllowed, insertAt, type Placement, moveTo, removeComponent, cloneComponents, cloneWithNewIds, isEditorComponent, sanitizePasted, applyImageSwap } from "./editor/tree";
 import { useSensors, useSensor, PointerSensor, type DragStartEvent, type DragEndEvent, DndContext, closestCenter, DragOverlay } from "@dnd-kit/core";
 import { uniqueAnchor, hasLinkedAncestor, LINKABLE_TYPES, hasLinkedDescendant, uniqueSlug, normalizeLoadedPages, walkComponents } from "@/lib/links";
 import { toast } from "sonner";
 import { uid, defaultProps, COMPONENT_LABELS, CONTAINER_TYPES, DEVICE_WIDTHS } from "./editor/constants";
 import api from "@/configs/axios";
+import { setPublished } from "@/lib/publish";
+import { applyStylePatch } from "./editor/stylePatch";
 import { generateHtml } from "./editor/renderHtml";
 import { Loader2, X, AlertTriangle, FileText, Layers, Plus, Settings, ChevronRight, Globe, Copy, Trash2 } from "lucide-react";
 import { countMediaUses } from "./editor/mediaUtils";
@@ -27,6 +29,18 @@ import { SelectionToolbar, crumbText } from "./editor/SelectionToolbar";
 import { StylesPanel } from "./editor/StylesPanel";
 
 const MOVE_REFUSAL = "That can't go there";
+
+/** Gives each section link target an anchor if it has none, on whichever page it sits (spec 0002, spec 0015 AC-8). */
+function withAnchors(pages: Page[], targets: SectionTarget[]): Page[] {
+  let next = pages;
+  for (const target of targets) {
+    next = next.map(p => p.id !== target.pageId ? p : {
+      ...p,
+      components: replaceComponent(p.components, target.targetId, c => c.anchor ? c : { ...c, anchor: uniqueAnchor(c.name || c.type, next) }),
+    });
+  }
+  return next;
+}
 
 const isTypingTarget =(target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
@@ -54,6 +68,7 @@ const EditorPage: React.FC = () => {
   const [history, dispatchHistory] = useReducer(historyReducer, {});
   const [device, setDevice] = useState<Device>("desktop");
   const [preview, setPreview] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [leftTab, setLeftTab] = useState<"pages" | "layers" | "add">("layers");
   const [layersDragging, setLayersDragging] = useState(false);
   const [canvasScrollEl, setCanvasScrollEl] = useState<HTMLDivElement | null>(null);
@@ -61,6 +76,12 @@ const EditorPage: React.FC = () => {
   const clipboardRef = useRef<EditorComponent | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(true);
+  // A failed save stays visible with a retry until a save succeeds (scope feature 11).
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [isPublished, setIsPublished] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  // The latest pages and name, so a save can tell whether edits landed while it was running.
+  const latestRef = useRef<{ pages: unknown; name: string }>({ pages: null, name: "" });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -116,24 +137,6 @@ const EditorPage: React.FC = () => {
     return [...shown, selected];
   }, [components, selected]);
 
-  // Debug logging
-  console.log("[DEBUG] Current Page:", activePage?.id, activePage?.name);
-  console.log("[DEBUG] Components count:", components.length);
-  console.log("[DEBUG] Pages:", pages.length);
-  console.log("[DEBUG] Loading:", loading);
-  console.log("[DEBUG] Error:", error);
-
-  const dbgStatus = {
-    fetchSuccess: !loading && !error,
-    databaseSuccess: pages.length > 0,
-    schemaSuccess: components.length > 0,
-    renderSuccess: components.length > 0,
-    pagesCount: pages.length,
-    componentsCount: components.length,
-    hasSelected: !!selected,
-    projectId,
-  };
-  console.log("[DEBUG] Status:", dbgStatus);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -172,15 +175,22 @@ const EditorPage: React.FC = () => {
   // (on any page), and record an undo step (AC-5, AC-13).
   const handleLinkUpdate = useCallback((updated: EditorComponent, target?: { pageId: string; targetId: string }) => {
     let next = pages.map(p => p.id !== activePageId ? p : { ...p, components: replaceComponent(p.components, updated.id, () => updated) });
-    if (target) {
-      next = next.map(p => p.id !== target.pageId ? p : {
-        ...p,
-        components: replaceComponent(p.components, target.targetId, c => c.anchor ? c : { ...c, anchor: uniqueAnchor(c.name || c.type, next) }),
-      });
-    }
+    if (target) next = withAnchors(next, [target]);
     setPages(next);
     const active = next.find(p => p.id === activePageId);
     if (active) dispatchHistory({ type: "push", pageId: activePageId, components: active.components, description: "Link", mergeKey: `edit:${updated.id}`, now: Date.now() });
+    setSaved(false);
+  }, [pages, activePageId]);
+
+  // Typing on the canvas (spec 0015): one session saves as one new step with its section anchors (AC-6, AC-8).
+  const editSessions = useRef(0);
+  const handleTextSave = useCallback((id: string, html: string, pendingAnchors: SectionTarget[]) => {
+    const next = withAnchors(pages.map(p => p.id !== activePageId ? p : {
+      ...p, components: replaceComponent(p.components, id, c => ({ ...c, props: { ...c.props, html } })),
+    }), pendingAnchors);
+    setPages(next);
+    const active = next.find(p => p.id === activePageId);
+    if (active) dispatchHistory({ type: "push", pageId: activePageId, components: active.components, description: "Edit", mergeKey: `edit:${id}:${++editSessions.current}`, now: Date.now() });
     setSaved(false);
   }, [pages, activePageId]);
 
@@ -215,6 +225,13 @@ const EditorPage: React.FC = () => {
     }
     commit(next, description);
   }, [components, commit]);
+
+  // Drag and resize on the frame canvas (spec 0017): one undo step each, resize for this device only.
+  const handleCanvasMove = useCallback((id: string, to: Placement) => placeComponent(id, to, "Move"), [placeComponent]);
+  const handleCanvasResize = useCallback((id: string, patch: Partial<StyleProperties>) => {
+    const comp = findComponent(components, id);
+    if (comp) commit(replaceComponent(components, id, () => applyStylePatch(comp, device, patch)), "Resize");
+  }, [components, device, commit]);
 
   const handleAddComponent = useCallback((type: ComponentType, at?: Placement) => {
     const id = uid();
@@ -262,9 +279,11 @@ const EditorPage: React.FC = () => {
     setSaved(false);
   }, [pageHistory, activePageId, setActivePageComponents]);
 
-  const handleSave = useCallback(async () => {
-    if (!projectId || readOnlyCode) return;
+  // Resolves true when everything on screen is stored. `quiet` skips the toast (used by auto save).
+  const handleSave = useCallback(async (quiet = false): Promise<boolean> => {
+    if (!projectId || readOnlyCode) return true;
     setSaving(true);
+    let ok = false;
     try {
       // globalStyles is left out so the server keeps the stored site styles (spec 0003 AC-10);
       // only a changed favicon is sent, and the server merges it by key (spec 0006).
@@ -276,18 +295,32 @@ const EditorPage: React.FC = () => {
       });
       // A favicon changed again while this save ran stays dirty for the next one.
       if (sendFavicon) setFaviconDirty(dirty => dirty && faviconRef.current !== favicon);
-      setSaved(true);
-      toast.success("Saved");
-    } catch { toast.error("Save failed"); }
+      // Edits made while this request ran stay unsaved, so the next auto save picks them up.
+      const unchanged = latestRef.current.pages === pages && latestRef.current.name === websiteName;
+      if (unchanged) setSaved(true);
+      setSaveFailed(false);
+      ok = unchanged;
+      if (!quiet) toast.success("Saved");
+    } catch {
+      setSaveFailed(true);
+      toast.error("Save failed. Your changes are still here, use Retry to try again.");
+    }
     setSaving(false);
+    return ok;
   }, [projectId, pages, websiteName, siteStyles.favicon, faviconDirty, readOnlyCode]);
 
+  // Spec 0016: save first so the live site is what you see, then use the shared publish action.
   const handlePublish = useCallback(async () => {
-    try {
-      const { data } = await api.post(`/api/editing/page/${projectId}/publish`);
-      toast.success(data.isPublished ? "Published" : "Unpublished");
-    } catch { toast.error("Publish failed"); }
-  }, [projectId]);
+    if (!projectId || publishing) return;
+    setPublishing(true);
+    if (!isPublished && !saved && !(await handleSave(true))) {
+      toast.error("Save failed, so nothing was published. Retry the save first.");
+    } else {
+      const next = await setPublished(projectId, !isPublished);
+      if (next !== null) setIsPublished(next);
+    }
+    setPublishing(false);
+  }, [projectId, publishing, isPublished, saved, handleSave]);
 
   // The copy goes right after the original in the same parent (AC-6, AC-8).
   const handleDuplicate = useCallback(() => {
@@ -354,6 +387,7 @@ const EditorPage: React.FC = () => {
 
   const handleSwitchPage = useCallback((id: string) => {
     if (!pages.some(p => p.id === id)) return;
+    finishCanvasEdit();
     setActivePageId(id);
     setSelectedId(null);
   }, [pages]);
@@ -370,42 +404,50 @@ const EditorPage: React.FC = () => {
     setSaved(false);
   }, []);
 
-  // Auto-save every 10 seconds
+  latestRef.current = { pages, name: websiteName };
+
+  // Auto save 3 seconds after the last change. A failed save waits for Retry instead of looping.
   useEffect(() => {
-    if (saved) return;
-    const timer = setTimeout(() => handleSave(), 10000);
+    if (saved || saving || saveFailed) return;
+    const timer = setTimeout(() => { void handleSave(true); }, 3000);
     return () => clearTimeout(timer);
-  }, [saved, handleSave]);
+  }, [saved, saving, saveFailed, handleSave]);
+
+  // Closing the tab or reloading with unsaved changes asks first.
+  const hasUnsaved = !saved || saving;
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsaved]);
+
+  // The back button saves first; if that fails, it asks before leaving.
+  const handleBack = useCallback(async () => {
+    if (!saved && !readOnlyCode && !(await handleSave(true))
+      && !window.confirm("Your latest changes are not saved. Leave anyway?")) return;
+    navigate(-1);
+  }, [saved, readOnlyCode, handleSave, navigate]);
 
   // Load website data from API
   useEffect(() => {
     (async () => {
       try {
-        console.log("[DEBUG] Project ID:", projectId);
-        console.log("[DEBUG] Fetching Project from /api/editor/${projectId}");
         const { data } = await api.get(`/api/editor/${projectId}`);
-        console.log("[DEBUG] Project Response:", JSON.stringify(data, null, 2));
 
         setWebsiteName(data.name || "Untitled");
+        setIsPublished(Boolean(data.isPublished));
         setSiteStyles(data.globalStyles && typeof data.globalStyles === "object" ? data.globalStyles : {});
         setReadOnlyCode(data.globalStyles?.importFailed ? String(data.current_code ?? "") : "");
-        console.log("[DEBUG] Website name:", data.name);
 
         const rawPages: Page[] = data.pages && data.pages.length > 0 ? data.pages : [{ id: "page-1", name: "Home", slug: "/", components: [] }];
         // Old button link strings and comma navbars convert here; the next auto save stores the new shape.
         const { pages: loadedPages, changed } = normalizeLoadedPages(rawPages);
         if (changed) setSaved(false);
-        console.log("[DEBUG] Loaded pages count:", loadedPages.length);
-        loadedPages.forEach((p: any, i: number) => {
-          console.log(`[DEBUG] Page ${i}:`, p.id, p.name, "components:", p.components?.length || 0);
-        });
 
         setPages(loadedPages);
         setActivePageId(loadedPages[0].id);
         const initialComps = loadedPages[0].components || [];
-        console.log("[DEBUG] Initial components count:", initialComps.length);
-        console.log("[DEBUG] Components:", JSON.stringify(initialComps.slice(0, 2), null, 2));
-        console.log("[DEBUG] Fetch Success - State initialized");
       } catch (err: any) {
         const msg = err?.response?.data?.error || "Failed to load website";
         console.error("[DEBUG] Fetch Error:", err?.response?.status, err?.response?.data || err.message);
@@ -422,15 +464,32 @@ const EditorPage: React.FC = () => {
   // The frame canvas shows one page, as it will publish, with an id on every element.
   const canvasHtml = useMemo(() => usesFrame && activePage ? generateHtml([activePage], "", siteStyles, { editor: true }) : "", [usesFrame, activePage, siteStyles]);
 
+  // Spec 0015 AC-13: typing in progress saves first. Its commit lands on the next render, so the action
+  // then runs from the latest handlers, with history and pages that include the typing.
+  const typingActions = useRef({ save: () => handleSave(), undo: handleUndo, redo: handleRedo, publish: handlePublish });
+  typingActions.current = { save: () => handleSave(), undo: handleUndo, redo: handleRedo, publish: handlePublish };
+  const afterTyping = useCallback((action: "save" | "undo" | "redo" | "publish") => {
+    if (finishCanvasEdit()) setTimeout(() => typingActions.current[action](), 0);
+    else typingActions.current[action]();
+  }, []);
+
+  // Ctrl/Cmd+S inside the frame: the frame already saved the typing, so the save waits for that commit to render.
+  const saveAfterFrameEdit = useCallback(() => { setTimeout(() => typingActions.current.save(), 0); }, []);
+
+  // Spec 0015 AC-12: double clicking an image on the canvas swaps it through the media picker.
+  const handleImageSwap = useCallback((id: string) => {
+    openPicker(asset => commit(applyImageSwap(components, id, asset), "Image changed", `image:${id}:${Date.now()}`));
+  }, [openPicker, components, commit]);
+
   // Shortcuts listen on window, so they survive focus loss after a delete or toolbar action (AC-6).
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
-    if (mod && key === "s") { e.preventDefault(); handleSave(); return; }
+    if (mod && key === "s") { e.preventDefault(); afterTyping("save"); return; }
     // The media picker is a modal: editor shortcuts and paste wait until it closes.
     if (preview || picker || isTypingTarget(e.target)) return;
-    if (mod && key === "z") { e.preventDefault(); if (e.shiftKey) handleRedo(); else handleUndo(); return; }
+    if (mod && key === "z") { e.preventDefault(); afterTyping(e.shiftKey ? "redo" : "undo"); return; }
     if (mod && key === "d") { e.preventDefault(); handleDuplicate(); return; }
     // Native copy wins while text is selected.
     if (mod && key === "c") { if (!window.getSelection()?.toString() && selected) { e.preventDefault(); handleCopy(); } return; }
@@ -536,11 +595,11 @@ const EditorPage: React.FC = () => {
         onPick={asset => { picker?.onPick(asset); setPicker(null); }}
         usesOf={url => countMediaUses(pages, siteStyles, url)} />
       <EditorToolbar
-        device={device} onDeviceChange={setDevice}
-        onUndo={handleUndo} onRedo={handleRedo} canUndo={canUndo} canRedo={canRedo}
-        onSave={handleSave} saving={saving} saved={saved}
-        preview={preview} onPreviewToggle={() => setPreview(p => !p)}
-        projectName={websiteName} onBack={() => navigate(-1)}
+        device={device} onDeviceChange={d => { finishCanvasEdit(); setDevice(d); }}
+        onUndo={() => afterTyping("undo")} onRedo={() => afterTyping("redo")} canUndo={canUndo} canRedo={canRedo}
+        onSave={() => afterTyping("save")} saving={saving} saved={saved} saveFailed={saveFailed}
+        preview={preview} onPreviewToggle={() => { finishCanvasEdit(); setPreview(p => !p); }}
+        projectName={websiteName} onBack={() => { void handleBack(); }}
       />
 
       {preview ? (
@@ -585,8 +644,10 @@ const EditorPage: React.FC = () => {
               <div style={{ ...(usesFrame ? { height: "calc(100vh - 150px)" } : { ...canvasBodyStyle, minHeight: "calc(100vh - 100px)" }), width: DEVICE_WIDTHS[device], maxWidth: "100%", transition: "width 0.3s" }}
                 className={`editor-canvas relative bg-transparent ${dragId || layersDragging ? "editor-dragging" : ""}`}>
                 {usesFrame ? (
-                  <CanvasFrame key={activePageId} html={canvasHtml} components={components} selectedId={selectedId}
-                    onSelect={handleSelect} onUpdate={handleUpdateComponent} onDropNew={handleAddComponent} />
+                  <CanvasFrame key={activePageId} html={canvasHtml} components={components} pages={pages} selectedId={selectedId}
+                    onSelect={handleSelect} onTextSave={handleTextSave} onDropNew={handleAddComponent}
+                    onSave={saveAfterFrameEdit} onImageSwap={handleImageSwap} onChooseFile={openFilePicker} onTypingChange={setTyping}
+                    onMove={handleCanvasMove} onResize={handleCanvasResize} />
                 ) : components.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-[60vh] text-center border-2 border-dashed border-white/10 rounded-2xl p-8">
                     <div className="w-14 h-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-4">
@@ -625,7 +686,7 @@ const EditorPage: React.FC = () => {
               </div>
             </div>
           </div>
-          {selectedId && selectedLoc && !dragId && !layersDragging && (
+          {selectedId && selectedLoc && !dragId && !layersDragging && !typing && (
             <SelectionToolbar targetId={selectedId} scrollEl={canvasScrollEl} watch={components}
               canParent={selectedLoc.parentId !== null} canUp={selectedLoc.index > 0} canDown={selectedLoc.index < selectedLoc.siblings.length - 1}
               onParent={handleSelectParent} onUp={() => handleMoveBy(-1)} onDown={() => handleMoveBy(1)}
@@ -669,8 +730,10 @@ const EditorPage: React.FC = () => {
           )}
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={handlePublish} className="flex items-center gap-1 text-[10px] text-gray-500 hover:text-purple-400 transition-colors">
-            <Globe className="w-3 h-3" />Publish
+          <button onClick={() => afterTyping("publish")} disabled={publishing}
+            title={isPublished ? "Your site is live. Click to unpublish." : "Save and publish your site"}
+            className={`flex items-center gap-1 text-[10px] disabled:opacity-50 transition-colors ${isPublished ? "text-green-400 hover:text-red-400" : "text-gray-500 hover:text-purple-400"}`}>
+            {publishing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}{isPublished ? "Live · Unpublish" : "Publish"}
           </button>
           <button onClick={handleDuplicate} disabled={!selected} className="flex items-center gap-1 text-[10px] text-gray-500 hover:text-white disabled:opacity-30 transition-colors">
             <Copy className="w-3 h-3" />Duplicate

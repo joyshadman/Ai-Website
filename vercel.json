@@ -12,7 +12,7 @@
     },
     {
       "source": "/media/:path*",
-      "destination": "https://REPLACE-WITH-NEON-STORAGE-ENDPOINT.invalid/media/:path*"
+      "destination": "https://ai-website-api.onrender.com/media/:path*"
     },
     {
       "source": "/(.*)",
