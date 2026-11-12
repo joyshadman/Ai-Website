@@ -1,21 +1,46 @@
-import { AccountSettingsCards } from '@daveyplate/better-auth-ui'
+import { AccountSettingsCards, SecuritySettingsCards } from '@daveyplate/better-auth-ui'
+import { AuthUI } from '@/provider'
+import { Card, CardBody, CardDescription, CardTitle } from '@/components/ui/card'
+import { ThemeSetting } from '@/components/ThemeToggle'
+import { useTheme } from '@/lib/theme'
 
-// Same surfaces as the rest of the app: #030303 page, glass cards, purple accent, Figtree (scope feature 14).
+// better-auth-ui's cards on the design tokens (spec 0027). Its buttons read the shadcn aliases (spec 0022).
 const cardStyles = {
-    base: 'bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl text-white',
-    footer: 'bg-white/[0.02] border-t border-white/10',
+  base: 'rounded-lg border-border bg-surface text-text shadow-sm',
+  footer: 'border-t border-border bg-raised',
 }
 
-const Setting = () => (
-    <div className="min-h-screen bg-[#030303] text-white pt-32 pb-20 px-6 font-sans selection:bg-purple-500/30">
-        <div className="w-full max-w-2xl mx-auto space-y-10">
-            <div>
-                <h1 className="text-5xl font-black tracking-tighter mb-4">Account settings</h1>
-                <p className="text-gray-400">Manage your name, email, and security preferences.</p>
-            </div>
-            <AccountSettingsCards classNames={{ card: cardStyles }} />
-        </div>
+/** Account settings (spec 0027). */
+const Setting = () => {
+  const { enabled } = useTheme()
+  return (
+    <div className="bg-bg px-4 pb-24 pt-[calc(var(--header-height)+48px)] text-text sm:px-6">
+      <div className="mx-auto w-full max-w-2xl space-y-8">
+        <header>
+          <h1 className="text-h1 font-semibold">Account settings</h1>
+          <p className="mt-2 text-body text-text-muted">Your name, email, sessions, theme, and account.</p>
+        </header>
+        {/* Theme choice (spec 0019 AC-2); hidden while light mode is behind its flag (AC-3). */}
+        {enabled && (
+          <Card>
+            <CardBody className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <CardTitle>Appearance</CardTitle>
+                <CardDescription>Follow your device, or pick dark or light.</CardDescription>
+              </div>
+              <ThemeSetting />
+            </CardBody>
+          </Card>
+        )}
+        <AuthUI>
+          <AccountSettingsCards classNames={{ card: cardStyles }} />
+          {/* Sessions and account deletion (spec 0035: the privacy page points here). */}
+          <h2 className="pt-4 text-h3 font-semibold">Security</h2>
+          <SecuritySettingsCards classNames={{ card: cardStyles }} />
+        </AuthUI>
+      </div>
     </div>
-)
+  )
+}
 
 export default Setting

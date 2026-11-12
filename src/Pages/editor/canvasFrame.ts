@@ -60,9 +60,25 @@ function syncChildren(doc: Document, have: Node, want: Node, skip: Element | nul
   while (have.childNodes.length > wanted.length) have.removeChild(have.lastChild as ChildNode);
 }
 
+/* The canvas frame never runs the site's scripts (spec 0013 AC-7). Taking them out before the frame sees them keeps
+   the console free of "Blocked script execution" errors, one per script tag or inline handler. */
+function dropScripts(doc: Document): Document {
+  doc.querySelectorAll("script").forEach(el => el.remove());
+  doc.querySelectorAll("*").forEach(el => {
+    for (const { name } of Array.from(el.attributes)) if (name.toLowerCase().startsWith("on")) el.removeAttribute(name);
+  });
+  return doc;
+}
+
+/** The site HTML with every script and inline handler removed, for a frame whose scripts are blocked anyway. */
+export function scriptFreeHtml(html: string): string {
+  const doc = dropScripts(new DOMParser().parseFromString(html, "text/html"));
+  return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
+}
+
 /** Brings the frame in step with new HTML, changing only what differs, so nothing flickers or scrolls. */
 export function syncFrame(doc: Document, html: string, skip: Element | null) {
-  const next = new DOMParser().parseFromString(html, "text/html");
+  const next = dropScripts(new DOMParser().parseFromString(html, "text/html"));
   syncHead(doc, next);
   syncChildren(doc, doc.body, next.body, skip);
 }

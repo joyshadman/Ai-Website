@@ -17,11 +17,11 @@ export const ComponentsPanel: React.FC<{ onAddComponent: (type: ComponentType) =
   ];
   return (
     <div className="flex flex-col h-full">
-      <div className="p-3 border-b border-white/5">
+      <div className="p-3 border-b border-border">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-500" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-text-muted" />
           <input value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search components..." className="w-full bg-white/5 border border-white/10 rounded-lg pl-7 pr-2 py-1.5 text-xs text-white placeholder-gray-600 focus:outline-none focus:border-purple-500/40" />
+            placeholder="Search components..." className="w-full bg-raised border border-border rounded-lg pl-7 pr-2 py-1.5 text-xs text-text placeholder:text-text-muted focus:outline-none focus:border-accent-text" />
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ scrollbarWidth: "thin" }}>
@@ -30,14 +30,14 @@ export const ComponentsPanel: React.FC<{ onAddComponent: (type: ComponentType) =
           if (types.length === 0) return null;
           return (
             <div key={cat.key}>
-              <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-500">
+              <div className="flex items-center gap-1.5 mb-1.5 text-[10px] font-bold uppercase tracking-widest text-text-muted">
                 {cat.icon}{cat.label}
               </div>
               <div className="grid grid-cols-2 gap-1">
                 {types.map(type => (
                   <button key={type} onClick={() => onAddComponent(type)}
                     draggable onDragStart={e => e.dataTransfer.setData("text/plain", type)}
-                    className="text-[10px] text-left px-2 py-1.5 rounded-lg bg-white/5 border border-white/5 hover:bg-white/10 hover:border-purple-500/30 text-gray-400 hover:text-white transition-all truncate">
+                    className="text-[10px] text-left px-2 py-1.5 rounded-lg bg-raised border border-border hover:bg-raised hover:border-accent-text text-text-muted hover:text-text transition-all truncate">
                     {COMPONENT_LABELS[type] || type}
                   </button>
                 ))}

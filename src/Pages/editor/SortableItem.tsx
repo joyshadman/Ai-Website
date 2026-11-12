@@ -71,7 +71,7 @@ export const SortableItem: React.FC<{
   return (
     <div ref={el => { setNodeRef(el); rootRef.current = el; }} style={style} data-editor-id={component.id}
       data-editor-label={COMPONENT_LABELS[component.type] || component.type} data-selected={isSelected ? "" : undefined}
-      className={`relative transition-colors ${isSelected ? "outline outline-2 outline-purple-500 outline-offset-2" : ""} ${isDragging ? "z-50" : ""}`}
+      className={`relative transition-colors ${isSelected ? "outline outline-2 outline-accent-text outline-offset-2" : ""} ${isDragging ? "z-50" : ""}`}
       onPointerEnter={startHover} onPointerLeave={endHover}
       onClick={e => {
         e.stopPropagation();
@@ -83,17 +83,17 @@ export const SortableItem: React.FC<{
       {...listeners}
     >
       {isSelected && (
-        <div className="absolute -top-5 left-0 z-20 flex items-center gap-0.5 bg-purple-600 rounded-t-md px-1.5 py-0.5">
-          <span className="text-[9px] text-white font-medium">{COMPONENT_LABELS[component.type]}</span>
+        <div className="absolute -top-5 left-0 z-20 flex items-center gap-0.5 bg-accent rounded-t-md px-1.5 py-0.5">
+          <span className="text-[9px] text-text font-medium">{COMPONENT_LABELS[component.type]}</span>
         </div>
       )}
       {hasOwnLink(component) && (
-        <div className="absolute top-1 right-1 z-20 p-0.5 rounded bg-purple-600/90 text-white pointer-events-none" title="Has a link">
+        <div className="absolute top-1 right-1 z-20 p-0.5 rounded bg-accent text-on-accent pointer-events-none" title="Has a link">
           <Link2 className="w-2.5 h-2.5" />
         </div>
       )}
       {motion && (
-        <div className={`absolute top-1 ${hasOwnLink(component) ? "right-6" : "right-1"} z-20 p-0.5 rounded bg-purple-600/90 text-white pointer-events-none`} title="Has an animation">
+        <div className={`absolute top-1 ${hasOwnLink(component) ? "right-6" : "right-1"} z-20 p-0.5 rounded bg-accent text-on-accent pointer-events-none`} title="Has an animation">
           <Sparkles className="w-2.5 h-2.5" />
         </div>
       )}
@@ -120,7 +120,7 @@ export const SortableItem: React.FC<{
           {isSelected && imgInput && (
             <div className="absolute bottom-2 left-2 right-2 z-20 flex gap-1" onClick={e => e.stopPropagation()}>
               <input ref={imgRef} type="text" placeholder="Image URL..." defaultValue={component.props.src || ""}
-                className="flex-1 bg-gray-900 border border-purple-500/50 rounded px-2 py-1 text-xs text-white outline-none"
+                className="flex-1 bg-surface border border-accent-text rounded px-2 py-1 text-xs text-text outline-none"
                 onKeyDown={e => { if (e.key === "Enter") { onUpdate({ ...component, props: { ...component.props, src: (e.target as HTMLInputElement).value } }); setImgInput(false); } if (e.key === "Escape") setImgInput(false); }}
                 onBlur={e => { const v = e.target.value; if (v) onUpdate({ ...component, props: { ...component.props, src: v } }); setImgInput(false); }} />
             </div>
@@ -188,7 +188,10 @@ export const SortableItem: React.FC<{
         </div>
       )}
       {component.type === "code-block" && <pre style={{ overflowX: "auto" }}><code>{component.props.code}</code></pre>}
-      {component.type === "html-embed" && <div dangerouslySetInnerHTML={{ __html: component.props.html || "" }} />}
+      {component.type === "html-embed" && (
+        // Never injected into the app page: a sealed frame with no scripts (spec 0031 AC-6). It runs live in the site preview.
+        <iframe title="HTML embed" sandbox="" srcDoc={component.props.html || ""} style={{ border: "none", width: "100%", height: 200, pointerEvents: "none" }} />
+      )}
       {component.type === "map" && <iframe style={{ border: "none", width: "100%", height: 400 }} src={`https://maps.google.com/maps?q=${encodeURIComponent(component.props.address || "New York")}&z=${component.props.zoom || "12"}&output=embed`} loading="lazy" />}
       {component.type === "slider" && (
         <div style={{ overflow: "hidden", position: "relative" }}>
@@ -206,7 +209,7 @@ export const SortableItem: React.FC<{
       {isContainer && component.type !== "feature-grid" && (
         <div style={{ minHeight: 24 }}>
           {component.children.length === 0 && (
-            <div className="text-[10px] text-gray-600 text-center py-3">Drop components here</div>
+            <div className="text-[10px] text-text-muted text-center py-3">Drop components here</div>
           )}
           <SortableContext items={childrenIds} strategy={verticalListSortingStrategy}>
             {component.children.map(child => (
@@ -220,7 +223,7 @@ export const SortableItem: React.FC<{
       {component.type === "feature-grid" && (
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${component.props.columns || 3}, 1fr)`, gap: 24, minHeight: 24 }}>
           {component.children.length === 0 && (
-            <div className="text-[10px] text-gray-600 text-center py-3" style={{ gridColumn: "1 / -1" }}>Drop components here</div>
+            <div className="text-[10px] text-text-muted text-center py-3" style={{ gridColumn: "1 / -1" }}>Drop components here</div>
           )}
           <SortableContext items={childrenIds} strategy={verticalListSortingStrategy}>
             {component.children.map(child => (

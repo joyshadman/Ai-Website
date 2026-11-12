@@ -1,11 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SITE_CANVAS } from "./constants";
 import { Link2, Sparkles } from "lucide-react";
 import type { ComponentType, EditorComponent, ElementLink, Page, StyleProperties } from "@/types/editor";
 import { CanvasHandles } from "./CanvasHandles";
 import { cleanMarkup, elementKind } from "@/lib/siteStyles";
 import { cleanDownloadName, collectAnchors, hasOwnLink, linkFromHref, normalizeUrl, walkComponents } from "@/lib/links";
 import { COMPONENT_LABELS, defaultProps } from "./constants";
-import { canvasElement, registerCanvasEdit, setCanvasFrame, syncFrame } from "./canvasFrame";
+import { canvasElement, registerCanvasEdit, scriptFreeHtml, setCanvasFrame, syncFrame } from "./canvasFrame";
 import { type Placement, findComponent, isContainerNode, locate, moveAllowed } from "./tree";
 import { type FormatBarState, type LinkDraft, CanvasFormatBar } from "./CanvasFormatBar";
 import type { ChooseFile, SectionTarget } from "./elementEditors";
@@ -122,7 +123,7 @@ export const CanvasFrame: React.FC<{
   onResize: (id: string, patch: Partial<StyleProperties>) => void;
 }> = ({ html, components, pages, selectedId, onSelect, onTextSave, onDropNew, onSave, onImageSwap, onChooseFile, onTypingChange, onMove, onResize }) => {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [firstHtml] = useState(html);
+  const [firstHtml] = useState(() => scriptFreeHtml(html));
   const [ready, setReady] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropMark | null>(null);
@@ -430,29 +431,29 @@ export const CanvasFrame: React.FC<{
 
   const selected = selectedId ? findComponent(components, selectedId) : null;
   const hovered = hoverId ? findComponent(components, hoverId) : null;
-  const chip = "absolute left-0 top-0 px-1.5 py-0.5 text-[9px] font-medium text-white bg-purple-600 rounded-br";
+  const chip = "absolute left-0 top-0 px-1.5 py-0.5 text-[10px] font-medium text-on-accent bg-accent rounded-br";
 
   return (
     <div className="relative w-full h-full" onClick={e => e.stopPropagation()}>
-      <iframe ref={frameRef} title="Site canvas" srcDoc={firstHtml} sandbox="allow-same-origin" onLoad={handleLoad} className="w-full h-full border-0 bg-white" />
+      <iframe ref={frameRef} title="Site canvas" srcDoc={firstHtml} sandbox="allow-same-origin" onLoad={handleLoad} className="w-full h-full border-0" style={{ background: SITE_CANVAS }} />
       <div aria-hidden className="absolute inset-0 overflow-hidden pointer-events-none">
         {boxes.hover && (
-          <div className="absolute outline outline-1 outline-purple-400/60" style={boxes.hover}>
+          <div className="absolute outline outline-1 outline-accent-text" style={boxes.hover}>
             {hovered && <span className={chip}>{labelOf(hovered)}</span>}
           </div>
         )}
         {boxes.selected && (
-          <div className="absolute outline outline-2 outline-purple-500" style={boxes.selected}>
+          <div className="absolute outline outline-2 outline-accent-text" style={boxes.selected}>
             {selected && <span className={chip}>{labelOf(selected)}</span>}
             <div className="absolute top-1 right-1 flex gap-1">
-              {selected && hasOwnLink(selected) && <span className="p-0.5 rounded bg-purple-600/90 text-white"><Link2 className="w-2.5 h-2.5" /></span>}
-              {selected?.animation && <span className="p-0.5 rounded bg-purple-600/90 text-white"><Sparkles className="w-2.5 h-2.5" /></span>}
+              {selected && hasOwnLink(selected) && <span className="p-0.5 rounded bg-accent text-on-accent"><Link2 className="w-2.5 h-2.5" /></span>}
+              {selected?.animation && <span className="p-0.5 rounded bg-accent text-on-accent"><Sparkles className="w-2.5 h-2.5" /></span>}
             </div>
           </div>
         )}
         {drop && (drop.edge === "inside"
-          ? <div className="absolute outline outline-2 outline-purple-400 bg-purple-500/10" style={drop.box} />
-          : <div className="absolute h-0.5 bg-purple-500" style={{ left: drop.box.left, width: drop.box.width, top: drop.edge === "bottom" ? drop.box.top + drop.box.height : drop.box.top }} />)}
+          ? <div className="absolute outline outline-2 outline-accent-text bg-accent-subtle" style={drop.box} />
+          : <div className="absolute h-0.5 bg-accent" style={{ left: drop.box.left, width: drop.box.width, top: drop.edge === "bottom" ? drop.box.top + drop.box.height : drop.box.top }} />)}
       </div>
       {boxes.selected && selected && !typingId && (
         <div className="absolute inset-0 overflow-hidden pointer-events-none">

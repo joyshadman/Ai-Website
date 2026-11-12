@@ -55,24 +55,24 @@ export const CanvasFormatBar: React.FC<{
   return (
     <div className="fixed z-50" style={style} onClick={e => e.stopPropagation()}>
       <div role="toolbar" aria-label="Text formatting" onMouseDown={keepSelection}
-        className="flex items-center gap-0.5 bg-purple-600 rounded-md px-0.5 py-0.5 shadow-lg shadow-black/40 w-max">
+        className="flex items-center gap-0.5 bg-accent rounded-md px-0.5 py-0.5 shadow-lg w-max">
         {buttons.map(b => (
           <button key={b.label} type="button" title={b.label} aria-label={b.label} aria-pressed={b.pressed} disabled={!b.enabled}
             onMouseDown={keepSelection} onClick={b.onClick}
-            className={`p-1 rounded text-white transition-colors disabled:opacity-35 ${b.pressed ? "bg-white/25" : "hover:bg-white/20"}`}>
+            className={`p-1 rounded text-on-accent transition-colors disabled:opacity-35 ${b.pressed ? "bg-on-accent/25" : "hover:bg-on-accent/20"}`}>
             {b.icon}
           </button>
         ))}
       </div>
       {linking && (
-        <div role="dialog" aria-label="Link" className="mt-1.5 w-64 p-3 space-y-3 rounded-xl bg-[#0b0b0f] border border-white/10 shadow-2xl shadow-black/60"
+        <div role="dialog" aria-label="Link" className="mt-1.5 w-64 p-3 space-y-3 rounded-xl bg-raised border border-border shadow-2xl "
           onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDismiss(); } }}>
           <LinkEditor link={draft.link} pages={pages} selfId={selfId} onChooseFile={onChooseFile}
             onChange={(link, target) => setDraft(prev => ({ link, target: link?.kind === "section" ? target ?? prev.target : undefined }))} />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={onDismiss} className="px-2.5 py-1 rounded-lg text-[11px] text-gray-400 hover:text-white hover:bg-white/5">Cancel</button>
+            <button type="button" onClick={onDismiss} className="px-2.5 py-1 rounded-lg text-[11px] text-text-muted hover:text-text hover:bg-raised">Cancel</button>
             <button type="button" disabled={!canApply} onClick={() => onApply(draft)}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-white bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:hover:bg-purple-600">Apply</button>
+              className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-on-accent bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:hover:bg-accent">Apply</button>
           </div>
         </div>
       )}

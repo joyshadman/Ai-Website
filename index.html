@@ -3,13 +3,51 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="./src/assets/Ai-logo.png" />
+  <!-- Theme before first paint (spec 0019). Same rules as src/lib/theme.ts: light mode is on in
+       development or when VITE_ENABLE_LIGHT_THEME is "true" (an unset variable stays as literal text). -->
+  <script>
+    (function () {
+      var enabled = '%MODE%' === 'development' || '%VITE_ENABLE_LIGHT_THEME%' === 'true';
+      var pref = 'system';
+      try {
+        var v = localStorage.getItem('apexium-theme');
+        if (v === 'dark' || v === 'light' || v === 'system') pref = v;
+      } catch (e) {}
+      var light = enabled && (pref === 'light' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches));
+      var root = document.documentElement;
+      root.classList.toggle('dark', !light);
+      root.style.colorScheme = light ? 'light' : 'dark';
+    })();
+  </script>
+  <!-- Brand icons (spec 0018): SVG for modern tabs, ICO for Safari and older browsers, PNGs for home screens. -->
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <meta name="theme-color" content="#0B0B12" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Apexium AI </title>
+  <title>Apexium AI</title>
 </head>
 
 <body>
   <div id="root"></div>
+  <!-- Landing prerender (spec 0021 AC-1, AC-11): on "/" only, paint the hero headline and subline before the
+       app's JavaScript arrives, so they are the page's first paint and its LCP. React replaces this markup
+       with identical markup (Home.tsx skips the replayed entrance). Keep the text and classes in step with
+       src/Pages/landing/copy.ts (heroCopy) and the hero in src/Pages/Home.tsx. -->
+  <script>
+    if (location.pathname === '/') {
+      document.getElementById('root').innerHTML =
+        '<main id="main" tabindex="-1" class="outline-none"><div><div class="overflow-x-clip bg-bg text-text">' +
+        '<section aria-labelledby="hero-title" class="px-6 pb-20 pt-[calc(var(--header-height)+64px)]">' +
+        '<div class="mx-auto flex max-w-6xl flex-col items-center text-center">' +
+        '<h1 id="hero-title" class="ax-rise ax-rise-lcp max-w-4xl text-display font-semibold text-text md:text-display-lg" style="--ax-delay:0ms">Describe a website. Get a real one.</h1>' +
+        '<p class="ax-rise mt-6 max-w-2xl text-body text-text-muted md:text-h4 md:font-normal" style="--ax-delay:80ms">Apexium builds the first version with free AI models. You change anything on a visual canvas, then publish it with one click.</p>' +
+        '</div></section></div></div></main>';
+      document.documentElement.dataset.prerendered = '1';
+    }
+  </script>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

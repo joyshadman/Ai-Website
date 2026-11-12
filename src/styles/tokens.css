@@ -1,0 +1,216 @@
+/*
+ * Apexium design tokens (spec 0019). The one place tokens live.
+ * Color values come from spec 0018's palette; change them there first, then here.
+ * Raw values use the --ax- prefix because shadcn already owns --accent and --border.
+ */
+
+/* ---- Color: light (default). .theme-light scopes it to one subtree, e.g. a /dev/ui column. ---- */
+:root,
+.theme-light {
+  --ax-bg: #FFFFFF;
+  --ax-surface: #F7F7FB;
+  --ax-raised: #EFEFF5;
+  --ax-border: #DEDEE8;
+  --ax-border-strong: #80809A;
+  --ax-text: #0B0B12;
+  --ax-text-muted: #575770;
+  --ax-text-disabled: #9C9CB0;
+  --ax-accent: #6142E8;
+  --ax-accent-hover: #5233D6;
+  --ax-on-accent: #FFFFFF;
+  --ax-accent-text: #5536DD;
+  --ax-accent-subtle: #EEEAFE;
+  --ax-success: #147A4A;
+  --ax-warning: #8A5A00;
+  --ax-danger: #C9302C;
+  --ax-danger-fill: #C9302C;
+  --ax-danger-fill-hover: #A82828;
+  --ax-info: #1F6FB8;
+  --ax-success-subtle: #E7F6EE;
+  --ax-warning-subtle: #FDF3DC;
+  --ax-danger-subtle: #FCEBEA;
+  --ax-info-subtle: #E6F1FB;
+  --ax-fill-disabled: #EFEFF5;
+  --ax-overlay: rgb(11 11 18 / 0.4);
+
+  --ax-shadow-sm: 0 1px 2px rgb(11 11 18 / 0.08);
+  --ax-shadow-md: 0 4px 12px rgb(11 11 18 / 0.12);
+  --ax-shadow-lg: 0 12px 32px rgb(11 11 18 / 0.18);
+
+  color-scheme: light;
+}
+
+/* ---- Color: dark. .theme-dark scopes it to one subtree. ---- */
+:root.dark,
+.theme-dark {
+  --ax-bg: #0B0B12;
+  --ax-surface: #13131C;
+  --ax-raised: #1B1B26;
+  --ax-border: #2B2B3A;
+  --ax-border-strong: #6B6B85;
+  --ax-text: #EEEEF5;
+  --ax-text-muted: #A3A3B8;
+  --ax-text-disabled: #5C5C70;
+  --ax-accent: #7457F5;
+  --ax-accent-hover: #6448E6;
+  --ax-on-accent: #FFFFFF;
+  --ax-accent-text: #A996FF;
+  --ax-accent-subtle: #221C45;
+  --ax-success: #3DD68C;
+  --ax-warning: #F5B83D;
+  --ax-danger: #FF6B6B;
+  --ax-danger-fill: #D93A3A;
+  --ax-danger-fill-hover: #C43030;
+  --ax-info: #5CB8FF;
+  --ax-success-subtle: #0F2A1F;
+  --ax-warning-subtle: #2E2410;
+  --ax-danger-subtle: #331418;
+  --ax-info-subtle: #0F2236;
+  --ax-fill-disabled: #1B1B26;
+  --ax-overlay: rgb(0 0 0 / 0.6);
+
+  --ax-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5), 0 0 0 1px var(--ax-border);
+  --ax-shadow-md: 0 4px 12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--ax-border);
+  --ax-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.7), 0 0 0 1px var(--ax-border);
+
+  color-scheme: dark;
+}
+
+/* ---- shadcn variables: aliases only, never their own values ---- */
+:root {
+  --background: var(--ax-bg);
+  --foreground: var(--ax-text);
+  --card: var(--ax-surface);
+  --card-foreground: var(--ax-text);
+  --popover: var(--ax-raised);
+  --popover-foreground: var(--ax-text);
+  --primary: var(--ax-accent);
+  --primary-foreground: var(--ax-on-accent);
+  --secondary: var(--ax-surface);
+  --secondary-foreground: var(--ax-text);
+  --muted: var(--ax-raised);
+  --muted-foreground: var(--ax-text-muted);
+  --accent: var(--ax-accent-subtle);
+  --accent-foreground: var(--ax-text);
+  --destructive: var(--ax-danger-fill);
+  --destructive-foreground: var(--ax-on-accent);
+  --border: var(--ax-border);
+  --input: var(--ax-border-strong);
+  --ring: var(--ax-accent-text);
+
+  /* Layout: bottom edge of the current page header (the floating navbar by default). */
+  --header-height: 98px;
+}
+@media (max-width: 767px) {
+  :root { --header-height: 90px; }
+}
+
+/* ---- Tailwind theme: brand roles, type, radius, shadow, motion ---- */
+@theme inline {
+  --color-bg: var(--ax-bg);
+  --color-surface: var(--ax-surface);
+  --color-raised: var(--ax-raised);
+  --color-border: var(--ax-border);
+  --color-border-strong: var(--ax-border-strong);
+  --color-text: var(--ax-text);
+  --color-text-muted: var(--ax-text-muted);
+  --color-text-disabled: var(--ax-text-disabled);
+  --color-accent: var(--ax-accent);
+  --color-accent-hover: var(--ax-accent-hover);
+  --color-on-accent: var(--ax-on-accent);
+  --color-accent-text: var(--ax-accent-text);
+  --color-accent-subtle: var(--ax-accent-subtle);
+  --color-success: var(--ax-success);
+  --color-warning: var(--ax-warning);
+  --color-danger: var(--ax-danger);
+  --color-danger-fill: var(--ax-danger-fill);
+  --color-danger-fill-hover: var(--ax-danger-fill-hover);
+  --color-info: var(--ax-info);
+  --color-success-subtle: var(--ax-success-subtle);
+  --color-warning-subtle: var(--ax-warning-subtle);
+  --color-danger-subtle: var(--ax-danger-subtle);
+  --color-info-subtle: var(--ax-info-subtle);
+  --color-fill-disabled: var(--ax-fill-disabled);
+  --color-overlay: var(--ax-overlay);
+
+  /* shadcn role names for third party components (better-auth-ui, spec 0022). Aliases only.
+     `accent` stays the brand accent above; shadcn's own --accent is the subtle tint. */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  /* Type uses role names so Tailwind's text-lg, text-xl, ... keep their defaults for unmigrated pages. */
+  --text-caption: 12px;    --text-caption--line-height: 1.5;    --text-caption--letter-spacing: 0;
+  --text-small: 14px;      --text-small--line-height: 1.5;      --text-small--letter-spacing: 0;
+  --text-body: 16px;       --text-body--line-height: 1.5;       --text-body--letter-spacing: 0;
+  --text-h4: 20px;         --text-h4--line-height: 1.5;         --text-h4--letter-spacing: 0;
+  --text-h3: 24px;         --text-h3--line-height: 1.25;        --text-h3--letter-spacing: -0.01em;
+  --text-h2: 30px;         --text-h2--line-height: 1.25;        --text-h2--letter-spacing: -0.01em;
+  --text-h1: 36px;         --text-h1--line-height: 1.25;        --text-h1--letter-spacing: -0.01em;
+  --text-display: 48px;    --text-display--line-height: 1.1;    --text-display--letter-spacing: -0.02em;
+  --text-display-lg: 60px; --text-display-lg--line-height: 1.1; --text-display-lg--letter-spacing: -0.02em;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  /* Not brand tokens: the sizes unmigrated pages already use (shadcn's old scale), kept so they don't shift. */
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --radius-4xl: 26px;
+
+  --shadow-sm: var(--ax-shadow-sm);
+  --shadow-md: var(--ax-shadow-md);
+  --shadow-lg: var(--ax-shadow-lg);
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+/* Utilities for the duration tokens: duration-fast, duration-base, duration-slow. */
+@utility duration-fast { transition-duration: var(--duration-fast); }
+@utility duration-base { transition-duration: var(--duration-base); }
+@utility duration-slow { transition-duration: var(--duration-slow); }
+
+/* ---- Focus ring (spec 0018): 2px accent-text with a 2px gap ---- */
+@utility focus-ring {
+  outline: 2px solid var(--ax-accent-text);
+  outline-offset: 2px;
+}
+
+/* ---- Reduced motion: keep fades and color changes, drop movement ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: var(--duration-fast) !important;
+    animation-duration: var(--duration-fast) !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  /* tw-animate-css enter and exit: fade only. */
+  [data-starting-style], [data-ending-style], .animate-in, .animate-out {
+    --tw-enter-translate-x: 0; --tw-enter-translate-y: 0; --tw-enter-scale: 1; --tw-enter-rotate: 0;
+    --tw-exit-translate-x: 0; --tw-exit-translate-y: 0; --tw-exit-scale: 1; --tw-exit-rotate: 0;
+  }
+}

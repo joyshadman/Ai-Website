@@ -148,7 +148,7 @@ export const CanvasHandles: React.FC<{
   };
 
   const b = live ?? box;
-  const handle = "absolute w-2.5 h-2.5 bg-white border-2 border-purple-500 rounded-sm pointer-events-auto";
+  const handle = "absolute w-2.5 h-2.5 bg-on-accent border-2 border-accent rounded-sm pointer-events-auto";
   return (
     <>
       {/* While dragging, a cover keeps every pointer event in this document, even over the frame. */}
@@ -156,23 +156,23 @@ export const CanvasHandles: React.FC<{
       <div className="absolute" style={b}>
         <button type="button" aria-label="Drag to move" title="Drag to move"
           onPointerDown={start("move")}
-          className="absolute left-0.5 bottom-0.5 p-0.5 rounded bg-purple-600 text-white cursor-grab pointer-events-auto">
+          className="absolute left-0.5 bottom-0.5 p-0.5 rounded bg-accent text-on-accent cursor-grab pointer-events-auto">
           <GripVertical className="w-3.5 h-3.5" />
         </button>
         <span aria-label="Resize width" className={`${handle} cursor-ew-resize`} style={{ right: 0, top: "50%", marginTop: -5 }} onPointerDown={start("e")} />
         <span aria-label="Resize height" className={`${handle} cursor-ns-resize`} style={{ bottom: 0, left: "50%", marginLeft: -5 }} onPointerDown={start("s")} />
         <span aria-label="Resize" className={`${handle} cursor-nwse-resize`} style={{ right: 0, bottom: 0 }} onPointerDown={start("se")} />
-        {live && <span className="absolute bottom-3 right-3 px-1.5 py-0.5 rounded bg-purple-600 text-[10px] text-white whitespace-nowrap">{Math.round(live.width)} × {Math.round(live.height)}</span>}
+        {live && <span className="absolute bottom-3 right-3 px-1.5 py-0.5 rounded bg-accent text-[10px] text-on-accent whitespace-nowrap">{Math.round(live.width)} × {Math.round(live.height)}</span>}
       </div>
       {guide && (
         <>
-          <div className="absolute border-l border-dashed border-pink-500" style={{ left: guide.x, top: guide.top, height: guide.height }} />
-          <span className="absolute px-1.5 py-0.5 rounded bg-pink-500 text-[10px] text-white whitespace-nowrap" style={{ left: guide.x + 4, top: guide.top + 4 }}>{guide.label}</span>
+          <div className="absolute border-l border-dashed border-warning" style={{ left: guide.x, top: guide.top, height: guide.height }} />
+          <span className="absolute px-1.5 py-0.5 rounded bg-warning text-[10px] text-bg whitespace-nowrap" style={{ left: guide.x + 4, top: guide.top + 4 }}>{guide.label}</span>
         </>
       )}
       {mark && (mark.edge === "inside"
-        ? <div className="absolute outline outline-2 outline-purple-400 bg-purple-500/10" style={mark.box} />
-        : <div className="absolute h-0.5 bg-purple-500" style={{ left: mark.box.left, width: mark.box.width, top: mark.edge === "bottom" ? mark.box.top + mark.box.height : mark.box.top }} />)}
+        ? <div className="absolute outline outline-2 outline-accent-text bg-accent-subtle" style={mark.box} />
+        : <div className="absolute h-0.5 bg-accent" style={{ left: mark.box.left, width: mark.box.width, top: mark.edge === "bottom" ? mark.box.top + mark.box.height : mark.box.top }} />)}
     </>
   );
 };

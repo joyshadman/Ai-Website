@@ -10,7 +10,7 @@ import { AlignLeft, AlignCenter, AlignRight } from "lucide-react";
 import { COMPONENT_LABELS } from "./constants";
 import { applyStylePatch } from "./stylePatch";
 
-const PANEL_INPUT = "w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-purple-500/40";
+const PANEL_INPUT = "w-full bg-raised border border-border rounded-lg px-2 py-1 text-[11px] text-text focus:outline-none focus:border-accent-text";
 
 /* The Content section for a generic element (AC-8): by kind, and never raw markup or attributes. */
 const ElementContent: React.FC<{
@@ -31,7 +31,7 @@ const ElementContent: React.FC<{
   );
   const html = String(component.props.html ?? "");
   const loose = component.tag === "#text";
-  if (!loose && /<[a-z]/i.test(html)) return <p className="text-[10px] text-gray-500 leading-relaxed">Double click this text on the page to edit it. That keeps its formatting.</p>;
+  if (!loose && /<[a-z]/i.test(html)) return <p className="text-[10px] text-text-muted leading-relaxed">Double click this text on the page to edit it. That keeps its formatting.</p>;
   const value = loose ? html : new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
   return (
     <StyleRow label="Text">
@@ -109,10 +109,10 @@ export const StylesPanel: React.FC<{
         <GalleryListEditor value={component.props.images || ""} onChange={v => updateProp("images", v)} onChoose={onChooseImage} />
       ) : <>
         <StyleRow label="Text">
-          <input type="text" value={component.props.text || ""} onChange={e => updateProp("text", e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-purple-500/40" />
+          <input type="text" value={component.props.text || ""} onChange={e => updateProp("text", e.target.value)} className="w-full bg-raised border border-border rounded-lg px-2 py-1 text-[11px] text-text focus:outline-none focus:border-accent-text" />
         </StyleRow>
         {component.type === "heading" && (
-          <StyleRow label="Level"><select value={component.props.level || "h2"} onChange={e => updateProp("level", e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white focus:outline-none focus:border-purple-500/40">{["h1", "h2", "h3", "h4", "h5", "h6"].map(l => <option key={l} value={l}>{l}</option>)}</select></StyleRow>
+          <StyleRow label="Level"><select value={component.props.level || "h2"} onChange={e => updateProp("level", e.target.value)} className="w-full bg-raised border border-border rounded-lg px-2 py-1 text-[11px] text-text focus:outline-none focus:border-accent-text">{["h1", "h2", "h3", "h4", "h5", "h6"].map(l => <option key={l} value={l}>{l}</option>)}</select></StyleRow>
         )}
       </>,
     },
@@ -161,7 +161,7 @@ export const StylesPanel: React.FC<{
         <StyleRow label="Align" {...ov("textAlign")}>
           <div className="flex gap-0.5">
             {[{ v: "left", i: <AlignLeft className="w-3 h-3" /> }, { v: "center", i: <AlignCenter className="w-3 h-3" /> }, { v: "right", i: <AlignRight className="w-3 h-3" /> }].map(({ v, i }) => (
-              <button key={v} onClick={() => updateStyle("textAlign", v)} aria-label={`Align ${v}`} className={`p-1 rounded ${s.textAlign === v ? "bg-purple-500/20 text-purple-400" : "text-gray-500 hover:text-gray-300"}`}>{i}</button>
+              <button key={v} onClick={() => updateStyle("textAlign", v)} aria-label={`Align ${v}`} className={`p-1 rounded ${s.textAlign === v ? "bg-accent-subtle text-accent-text" : "text-text-muted hover:text-text"}`}>{i}</button>
             ))}
           </div>
         </StyleRow>
@@ -184,7 +184,7 @@ export const StylesPanel: React.FC<{
     },
     {
       key: "effects", title: "Border and effects", show: true, body: <>
-        <StyleRow label="Opacity" {...ov("opacity")}><input type="range" min="0" max="1" step="0.05" value={s.opacity ?? 1} onChange={e => updateStyle("opacity", parseFloat(e.target.value))} aria-label="Opacity" className="w-full accent-purple-500" /></StyleRow>
+        <StyleRow label="Opacity" {...ov("opacity")}><input type="range" min="0" max="1" step="0.05" value={s.opacity ?? 1} onChange={e => updateStyle("opacity", parseFloat(e.target.value))} aria-label="Opacity" className="w-full accent-accent" /></StyleRow>
         <StyleRow label="Radius" {...ov("borderRadius")}><NumberInput value={s.borderRadius || ""} onChange={v => updateStyle("borderRadius", v)} suffix="px" /></StyleRow>
         <StyleRow label="Border" {...ov("border")}><StyleInput value={s.border || ""} onChange={v => updateStyle("border", v)} placeholder="1px solid rgba(...)" /></StyleRow>
         <StyleRow label="Shadow" {...ov("boxShadow")}><StyleInput value={s.boxShadow || ""} onChange={v => updateStyle("boxShadow", v)} placeholder="0 4px 6px rgba(...)" /></StyleRow>
@@ -198,12 +198,12 @@ export const StylesPanel: React.FC<{
             onChange={(link, target) => setOwnLink("link", link, target)} />
         )}
         {CTA_TYPES.has(component.type) && <>
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">CTA button</div>
+          <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider mb-1">CTA button</div>
           <LinkEditor link={component.ctaLink} pages={pages} selfId={component.id} disabledReason={linkBlockedReason} onChooseFile={onChooseFile}
             onChange={(link, target) => setOwnLink("ctaLink", link, target)} />
         </>}
         {component.type === "navbar" && <>
-          <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">Nav items</div>
+          <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider mb-1">Nav items</div>
           <NavItemsEditor items={component.navItems ?? []} pages={pages} selfId={component.id} disabledReason={linkBlockedReason} onChooseFile={onChooseFile}
             onChange={(navItems, target) => onLinkUpdate({ ...component, navItems }, target)} />
         </>}
@@ -214,9 +214,9 @@ export const StylesPanel: React.FC<{
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-3 border-b border-white/5">
-        <h3 className="text-xs font-semibold text-white truncate">{component.name || COMPONENT_LABELS[component.type] || component.type}</h3>
-        <p className="text-[10px] text-gray-600"><span>{typeLabel}</span> · <span className="font-mono">{component.id.slice(0, 10)}</span></p>
+      <div className="p-3 border-b border-border">
+        <h3 className="text-xs font-semibold text-text truncate">{component.name || COMPONENT_LABELS[component.type] || component.type}</h3>
+        <p className="text-[10px] text-text-muted"><span>{typeLabel}</span> · <span className="font-mono">{component.id.slice(0, 10)}</span></p>
       </div>
       <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
         {sections.filter(sec => sec.show && (!isLooseText || sec.key === "content")).map(sec => (
@@ -224,7 +224,7 @@ export const StylesPanel: React.FC<{
             {sec.body}
           </PanelSection>
         ))}
-        <div className="text-[10px] text-gray-600 text-center pt-3 pb-4">
+        <div className="text-[10px] text-text-muted text-center pt-3 pb-4">
           Editing {typeLabel} on <span className="uppercase">{device}</span>
         </div>
       </div>

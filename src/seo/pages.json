@@ -1,0 +1,48 @@
+{
+  "_comment": "Public pages for SEO (spec 0037). Read by vite.config.js at build time and by src/lib/seo.ts at runtime. Keep text in step with each page's real heading.",
+  "siteName": "Apexium AI",
+  "defaultSiteUrl": "https://ai-website-henna-eight.vercel.app",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Apexium AI: describe a website, get a real one",
+      "description": "Apexium builds the first version of your website with free AI models. Change anything on a visual canvas, then publish it with one click.",
+      "image": "/og/home.png",
+      "heading": "Describe a website. Get a real one.",
+      "intro": "Apexium builds the first version with free AI models. You change anything on a visual canvas, then publish it with one click."
+    },
+    {
+      "path": "/price",
+      "title": "Pricing · Apexium AI",
+      "description": "Apexium is free to use today, with daily free credits for AI generations and edits. Paid plans are coming later.",
+      "image": "/og/price.png",
+      "heading": "Pricing",
+      "intro": "Building is free today. Paid plans are coming, and nothing on this page charges you."
+    },
+    {
+      "path": "/community",
+      "title": "Community sites · Apexium AI",
+      "description": "Browse websites people built and published with Apexium, each started from a single prompt.",
+      "image": "/og/community.png",
+      "heading": "Community",
+      "intro": "Sites people published with Apexium. Open one to see it live."
+    },
+    {
+      "path": "/privacy",
+      "title": "Privacy policy · Apexium AI",
+      "description": "What Apexium collects, why, who helps run it, and how to delete your data.",
+      "image": "/og/legal.png",
+      "heading": "Privacy policy",
+      "intro": "This page explains what Apexium collects when you use it, why, who helps us run it, and how to delete your data."
+    },
+    {
+      "path": "/terms",
+      "title": "Terms of use · Apexium AI",
+      "description": "The terms that apply when you use Apexium to build and publish websites with AI.",
+      "image": "/og/legal.png",
+      "heading": "Terms of use",
+      "intro": "These terms apply when you use Apexium, a service that builds websites with AI."
+    }
+  ],
+  "privatePrefixes": ["/project", "/editor", "/account", "/auth", "/preview", "/dev"]
+}

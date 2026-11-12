@@ -1,18 +1,25 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Send, Monitor, Tablet, Smartphone, Code2, Eye,
   RotateCcw, Save, Globe, GlobeLock, Loader2,
   Sparkles, Check, Copy, Download, RefreshCw, ArrowLeft,
-  Zap, AlertTriangle, X, Menu, Square,
+  Zap, AlertTriangle, Square, MoreHorizontal, PencilRuler, MessageSquare,
 } from "lucide-react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CreditsChip } from "@/components/shell/CreditsChip";
+import { cn } from "@/lib/utils";
 import { authClient } from "@/lib/auth-client";
 import api from "@/configs/axios.ts";
-import { attachPreviewLinkGuard, withPreviewLinkGuard } from "@/lib/previewLinks";
+import { SITE_CANVAS, SITE_SANDBOX, STREAM_RECEIVER_SRCDOC, siteSrcDoc } from "@/lib/siteFrame";
 import { toast } from "sonner";
 import { setPublished } from "@/lib/publish";
 import RefillCountdown, { type RefillInfo } from "@/components/RefillCountdown";
+import { useHeaderHeight } from "@/lib/layout";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
@@ -123,141 +130,107 @@ function useScrollToBottom<T extends HTMLElement>(ref: React.RefObject<T | null>
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-// ─── Standalone sub-components ────────────────────────────────────────────────
+// ─── Presentational components (spec 0024) ────────────────────────────────────
 
 const TypingDots: React.FC = () => (
-  <div className="flex items-center gap-1 px-4 py-3">
+  <div className="flex items-center gap-1 px-4 py-3" role="status" aria-label="Apexium is replying">
     {[0, 1, 2].map((i) => (
-      <motion.span key={i} className="w-1.5 h-1.5 rounded-full bg-purple-400"
-        animate={{ opacity: [0.3, 1, 0.3], y: [0, -4, 0] }}
-        transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }} />
+      <span key={i} className="size-1.5 animate-pulse rounded-full bg-accent-text motion-reduce:animate-none"
+        style={{ animationDelay: `${i * 200}ms` }} />
     ))}
   </div>
 );
 
+const AssistantMark: React.FC = () => (
+  <span aria-hidden="true" className="mr-2 mt-1 grid size-7 shrink-0 place-items-center rounded-full bg-accent-subtle text-accent-text">
+    <Sparkles className="size-3.5" />
+  </span>
+);
+
 const MessageBubble: React.FC<{ msg: Message }> = ({ msg }) => (
-  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-    className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-    {msg.role === "assistant" && (
-      <div className="w-7 h-7 rounded-full bg-purple-500/20 border border-purple-500/30 flex items-center justify-center mr-2 mt-1 shrink-0">
-        <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-      </div>
-    )}
-    <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-      msg.role === "user"
-        ? "bg-purple-600/30 border border-purple-500/30 text-white rounded-tr-sm"
-        : "bg-white/5 border border-white/10 text-gray-300 rounded-tl-sm"
-    }`}>
+  <div className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}>
+    {msg.role === "assistant" && <AssistantMark />}
+    <div className={cn(
+      "max-w-[85%] whitespace-pre-wrap rounded-lg px-3.5 py-2.5 text-small leading-relaxed text-text",
+      msg.role === "user" ? "rounded-tr-sm bg-accent-subtle" : "rounded-tl-sm border border-border bg-bg"
+    )}>
+      <span className="sr-only">{msg.role === "user" ? "You: " : "Apexium: "}</span>
       {msg.content}
     </div>
-  </motion.div>
+  </div>
 );
 
 const VersionItem: React.FC<{
   version: Version; isCurrent: boolean; onRollback: (id: string) => void; rolling: boolean;
 }> = ({ version, isCurrent, onRollback, rolling }) => (
-  <div className={`group flex items-center justify-between p-3 rounded-xl border transition-all ${
-    isCurrent ? "border-purple-500/40 bg-purple-500/10" : "border-white/5 bg-white/[0.02] hover:border-white/10"
-  }`}>
-    <div className="flex-1 min-w-0">
-      <p className="text-xs text-white font-medium truncate">{version.description}</p>
-      <p className="text-[10px] text-gray-500 mt-0.5">{new Date(version.timestamp).toLocaleString()}</p>
+  <li className={cn(
+    "flex items-center justify-between gap-3 rounded-md border p-3",
+    isCurrent ? "border-accent-text bg-accent-subtle" : "border-border bg-bg"
+  )}>
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-small font-medium text-text">{version.description}</p>
+      <p className="mt-0.5 text-caption text-text-muted">{new Date(version.timestamp).toLocaleString()}</p>
     </div>
-    <div className="flex items-center gap-2 ml-2 shrink-0">
-      {isCurrent ? (
-        <span className="text-[9px] font-bold uppercase tracking-widest text-purple-400 border border-purple-500/30 rounded-full px-2 py-0.5">Current</span>
-      ) : (
-        <button onClick={() => onRollback(version.id)} disabled={rolling}
-          className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/10">
-          {rolling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-        </button>
-      )}
-    </div>
-  </div>
+    {isCurrent ? (
+      <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-caption font-medium text-on-accent">Current</span>
+    ) : (
+      <Button variant="ghost" size="sm" onClick={() => onRollback(version.id)} disabled={rolling}
+        aria-label={`Restore version: ${version.description}`}>
+        {rolling ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+        Restore
+      </Button>
+    )}
+  </li>
 );
 
+/** Generating with no page yet: the run text, a soft mark, and a page shaped skeleton (AC-6). */
 const GeneratingPanel: React.FC<{ label: string }> = ({ label }) => (
-  <div className="flex flex-col items-center justify-center h-full gap-6 p-8">
-    <div className="relative">
-      <div className="w-20 h-20 rounded-3xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
-        <Sparkles className="w-9 h-9 text-purple-400" />
+  <div className="flex h-full w-full flex-col items-center justify-center gap-6 p-6">
+    <span aria-hidden="true" className="grid size-14 animate-pulse place-items-center rounded-xl bg-accent-subtle text-accent-text motion-reduce:animate-none">
+      <Sparkles className="size-6" />
+    </span>
+    <p className="text-body font-medium text-text">{label}</p>
+    <div aria-hidden="true" className="flex w-full max-w-xl flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+      <Skeleton className="h-6 w-1/3" />
+      <Skeleton className="h-32 w-full" />
+      <div className="grid grid-cols-3 gap-3">
+        <Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" />
       </div>
-      <motion.div className="absolute inset-0 rounded-3xl border border-purple-500/30"
-        animate={{ scale: [1, 1.4, 1], opacity: [0.5, 0, 0.5] }}
-        transition={{ duration: 2, repeat: Infinity }} />
-    </div>
-    <p className="text-white font-semibold">{label}</p>
-    <div className="flex gap-1.5">
-      {[0, 1, 2, 3].map((i) => (
-        <motion.div key={i} className="w-2 h-2 rounded-full bg-purple-500"
-          animate={{ opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.3 }} />
-      ))}
     </div>
   </div>
 );
 
 const CreditConfirmDialog: React.FC<{
-  credits: number; refillCountdown: React.ReactNode; onConfirm: () => void; onCancel: () => void;
-}> = ({ credits, refillCountdown, onConfirm, onCancel }) => {
+  open: boolean; credits: number; refillCountdown: React.ReactNode; onConfirm: () => void; onCancel: () => void;
+}> = ({ open, credits, refillCountdown, onConfirm, onCancel }) => {
   const insufficient = credits < EDIT_COST;
   return (
-    <AnimatePresence>
-      <motion.div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        onClick={onCancel}>
-        <motion.div
-          className="relative bg-[#0e0e14] border border-white/10 rounded-2xl p-6 w-full max-w-sm shadow-2xl"
-          initial={{ scale: 0.92, opacity: 0, y: 16 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.92, opacity: 0, y: 16 }}
-          transition={{ type: "spring", stiffness: 380, damping: 28 }}
-          onClick={(e) => e.stopPropagation()}>
-          <button onClick={onCancel} className="absolute top-3 right-3 p-1.5 rounded-lg hover:bg-white/10 text-gray-500 hover:text-white transition-colors">
-            <X className="w-3.5 h-3.5" />
-          </button>
-          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${insufficient ? "bg-red-500/10 border border-red-500/20" : "bg-purple-500/10 border border-purple-500/20"}`}>
-            {insufficient ? <AlertTriangle className="w-5 h-5 text-red-400" /> : <Zap className="w-5 h-5 text-purple-400" />}
-          </div>
-          <h3 className="text-white font-semibold text-sm mb-1">{insufficient ? "Not enough credits" : "This will use credits"}</h3>
-          {insufficient ? (
-            <div className="text-gray-400 text-xs leading-relaxed mb-5">
-              <p>{NOT_ENOUGH_CREDITS}</p>
-              <p className="mt-2">
-                An edit costs <span className="text-white font-semibold">{EDIT_COST} credits</span>, and you have <span className="text-red-400 font-semibold">{credits}</span>. {refillCountdown}
-              </p>
-            </div>
-          ) : (
-            <p className="text-gray-400 text-xs leading-relaxed mb-5">
-              Making this edit will cost <span className="text-purple-300 font-semibold">{EDIT_COST} credits</span>. You currently have <span className="text-white font-semibold">{credits} credits</span> remaining.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <button onClick={onCancel} className="flex-1 py-2.5 rounded-xl text-xs font-semibold border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition-all">Cancel</button>
-            {!insufficient && (
-              <button onClick={onConfirm} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white transition-all">
-                Confirm · {EDIT_COST} credits
-              </button>
-            )}
-          </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+    <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent>
+        <DialogTitle>{insufficient ? "Not enough credits" : `This edit uses ${EDIT_COST} credits`}</DialogTitle>
+        <DialogDescription>
+          {insufficient ? <>{NOT_ENOUGH_CREDITS} You have {credits}. {refillCountdown}</> : <>You have {credits} credits.</>}
+        </DialogDescription>
+        <DialogFooter>
+          <Button variant="secondary" onClick={onCancel}>{insufficient ? "Close" : "Cancel"}</Button>
+          {!insufficient && <Button onClick={onConfirm}>Send · {EDIT_COST} credits</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 
 const CenteredScreen: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-screen bg-[#030303] flex items-center justify-center p-4">{children}</div>
+  <div className="flex min-h-dvh items-center justify-center bg-bg p-4 text-text">{children}</div>
 );
 
-const DeviceIcon: Record<Device, React.ReactNode> = {
-  desktop: <Monitor className="w-4 h-4" />,
-  tablet:  <Tablet  className="w-4 h-4" />,
-  phone:   <Smartphone className="w-4 h-4" />,
-};
+const DEVICES: { value: Device; label: string; Icon: typeof Monitor }[] = [
+  { value: "desktop", label: "Desktop", Icon: Monitor },
+  { value: "tablet", label: "Tablet", Icon: Tablet },
+  { value: "phone", label: "Phone", Icon: Smartphone },
+];
 
-// ─── Sidebar Panel ─────────────────────────────────────────────────────────────
+// ─── Chat and history panel ────────────────────────────────────────────────────
 
 interface SidebarProps {
   activeTab: Tab;
@@ -285,90 +258,79 @@ const SidebarPanel: React.FC<SidebarProps> = ({
   credits, refillCountdown, message, setMessage, handleSendClick, handleKeyDown,
   rollback, rolling,
 }) => (
-  <div className="flex flex-col h-full">
-    <div className="flex border-b border-white/5 shrink-0">
-      {(["chat", "versions"] as Tab[]).map((tab) => (
-        <button key={tab} onClick={() => setActiveTab(tab)}
-          className={`flex-1 py-3 text-xs font-bold uppercase tracking-widest transition-all ${
-            activeTab === tab ? "text-purple-400 border-b-2 border-purple-500" : "text-gray-500 hover:text-gray-300"
-          }`}>
-          {tab === "chat" ? "Chat" : "History"}
-        </button>
-      ))}
-    </div>
+  <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as Tab)} className="flex h-full min-h-0 flex-col">
+    <TabsList className="mx-3 mt-3 shrink-0">
+      <TabsTab value="chat">Chat</TabsTab>
+      <TabsTab value="versions">History</TabsTab>
+    </TabsList>
 
-    <AnimatePresence mode="wait">
-      {activeTab === "chat" ? (
-        <motion.div key="chat" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-          className="flex flex-col flex-1 overflow-hidden">
-          <div ref={chatRef} className="flex-1 overflow-y-auto p-4 space-y-3" style={{ scrollbarWidth: "thin" }}>
-            {project.conversation.length === 0 && (
-              <div className="text-center py-8 text-gray-600 text-xs leading-relaxed">
-                Your website is being generated.<br />Ask me to make any changes once it's ready!
-              </div>
-            )}
-            {project.conversation.map((msg) => <MessageBubble key={msg.id} msg={msg} />)}
-            {sending && (
-              <div className="flex justify-start">
-                <div className="w-7 h-7 rounded-full bg-purple-500/20 border border-purple-500/30 flex items-center justify-center mr-2 mt-1 shrink-0">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                </div>
-                <div className="bg-white/5 border border-white/10 rounded-2xl rounded-tl-sm"><TypingDots /></div>
-              </div>
-            )}
+    <TabsPanel value="chat" className="flex min-h-0 flex-1 flex-col">
+      <div ref={chatRef} className="flex-1 space-y-3 overflow-y-auto p-4">
+        {project.conversation.length === 0 && (
+          <p className="py-8 text-center text-small text-text-muted">
+            Your site is being built. When it's ready, ask here for any change.
+          </p>
+        )}
+        {project.conversation.map((msg) => <MessageBubble key={msg.id} msg={msg} />)}
+        {sending && (
+          <div className="flex justify-start">
+            <AssistantMark />
+            <div className="rounded-lg rounded-tl-sm border border-border bg-bg"><TypingDots /></div>
           </div>
+        )}
+      </div>
 
-          <div className="p-3 border-t border-white/5 shrink-0">
-            {generating && (
-              <div className="mb-2 flex items-center gap-2 text-xs text-purple-400 bg-purple-500/10 border border-purple-500/20 rounded-xl px-3 py-2">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                <span>{runText}</span>
-                <button onClick={onStop} disabled={stopping}
-                  className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-lg border border-red-500/30 text-red-300 hover:bg-red-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                  <Square className="w-2.5 h-2.5" /><span>Stop</span>
-                </button>
-              </div>
-            )}
-            {!generating && (
-              <div className="mb-2 flex items-center gap-1.5 text-[10px] text-gray-500">
-                <Zap className="w-3 h-3" />
-                <span>Each edit costs <span className="text-purple-400 font-semibold">{EDIT_COST} credits</span></span>
-                <span className="ml-auto">You have <span className={credits < EDIT_COST ? "text-red-400" : "text-white"}>{credits}</span></span>
-                {refillCountdown}
-              </div>
-            )}
-            <div className="flex gap-2 items-end bg-white/5 border border-white/10 rounded-2xl p-2 focus-within:border-purple-500/40 transition-colors">
-              <textarea
-                value={message} onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={generating ? "Wait for generation to finish…" : "Ask for changes…"}
-                disabled={sending || generating} rows={2}
-                className="flex-1 bg-transparent text-sm text-white placeholder-gray-600 outline-none resize-none disabled:opacity-50"
-              />
-              <button onClick={handleSendClick} disabled={!message.trim() || sending || generating}
-                className="w-8 h-8 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center transition-colors shrink-0">
-                {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-            <p className="text-[10px] text-gray-600 mt-1.5 text-center">Enter to send · Shift+Enter for new line</p>
+      <div className="shrink-0 border-t border-border p-3">
+        {generating ? (
+          <div className="mb-2 flex items-center gap-2 rounded-md bg-accent-subtle px-3 py-2 text-small text-text">
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-accent-text" />
+            <span className="min-w-0 flex-1 truncate">{runText}</span>
+            <Button variant="outline" size="sm" onClick={onStop} disabled={stopping}>
+              <Square aria-hidden="true" />Stop
+            </Button>
           </div>
-        </motion.div>
+        ) : (
+          <p className="mb-2 flex flex-wrap items-center gap-x-1.5 text-caption text-text-muted">
+            <Zap aria-hidden="true" className="size-3 text-warning" />
+            <span>Each edit uses {EDIT_COST} credits</span>
+            <span aria-hidden="true">·</span>
+            <span>You have <span className={credits < EDIT_COST ? "font-semibold text-danger" : "font-semibold text-text"}>{credits}</span></span>
+            {refillCountdown}
+          </p>
+        )}
+        <div className="flex items-end gap-2 rounded-md border border-border-strong bg-bg p-2 focus-within:border-accent-text focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-text">
+          <label htmlFor="builder-message" className="sr-only">Message</label>
+          <textarea
+            id="builder-message"
+            value={message} onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={generating ? "Wait for this run to finish…" : "Ask for a change…"}
+            disabled={sending || generating} rows={2}
+            className="flex-1 resize-none bg-transparent text-small text-text outline-none placeholder:text-text-muted disabled:opacity-60"
+          />
+          <Button size="icon" onClick={handleSendClick} disabled={!message.trim() || sending || generating}
+            aria-label="Send message" loading={sending}>
+            <Send />
+          </Button>
+        </div>
+        <p className="mt-1.5 text-center text-caption text-text-muted">Enter to send · Shift+Enter for a new line</p>
+      </div>
+    </TabsPanel>
+
+    <TabsPanel value="versions" className="min-h-0 flex-1 overflow-y-auto p-3">
+      {project.versions.length === 0 ? (
+        <p className="py-8 text-center text-small text-text-muted">No versions yet.</p>
       ) : (
-        <motion.div key="versions" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-          className="flex-1 overflow-y-auto p-3 space-y-2" style={{ scrollbarWidth: "thin" }}>
-          {project.versions.length === 0 ? (
-            <div className="text-center py-8 text-gray-600 text-xs">No versions yet.</div>
-          ) : (
-            [...project.versions].reverse().map((v) => (
-              <VersionItem key={v.id} version={v}
-                isCurrent={v.id === project.current_version_index}
-                onRollback={rollback} rolling={rolling} />
-            ))
-          )}
-        </motion.div>
+        <ul className="space-y-2">
+          {[...project.versions].reverse().map((v) => (
+            <VersionItem key={v.id} version={v}
+              isCurrent={v.id === project.current_version_index}
+              onRollback={rollback} rolling={rolling} />
+          ))}
+        </ul>
       )}
-    </AnimatePresence>
-  </div>
+    </TabsPanel>
+  </Tabs>
 );
 
 // ─── Main Component ────────────────────────────────────────────────────────────
@@ -376,6 +338,7 @@ const SidebarPanel: React.FC<SidebarProps> = ({
 const Builder: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  useHeaderHeight(56); // the builder header, so toasts sit below Publish (spec 0019 AC-7)
   const { data: session } = authClient.useSession();
 
   const [project,    setProject]    = useState<Project | null>(null);
@@ -392,8 +355,7 @@ const Builder: React.FC = () => {
   const [device,     setDevice]     = useState<Device>("desktop");
   const [activeTab,  setActiveTab]  = useState<Tab>("chat");
   const [pendingMsg, setPendingMsg] = useState<string | null>(null);
-  const [showSidebar, setShowSidebar] = useState(false);
-  const [showPreview, setShowPreview] = useState(true);
+  const [mobileView, setMobileView] = useState<"chat" | "preview">("preview");
 
   // ── Live generation (spec 0001): progress `status` is the only running signal ──
   const [runStatus,     setRunStatus]     = useState<RunStatus | null>(null);
@@ -442,37 +404,46 @@ const Builder: React.FC = () => {
     }
   }, [projectId]);
 
-  // Writes whatever is new into the streaming frame: `open()` once per run,
-  // then `write()` the safe part. The link guard is attached from here, not
-  // written into the HTML.
+  // The streaming frame is an opaque origin receiver (spec 0029): post it the safe part of the page
+  // whenever it grows; it applies each snapshot itself. Nothing is sent until it says it's ready.
+  const streamReadyRef = useRef(false);
   const flushStream = useCallback(() => {
-    const doc = streamFrameRef.current?.contentDocument;
-    if (!doc) return;
-    const safe = streamableHtml(liveHtmlRef.current);
-    if (openedRunRef.current !== runIdRef.current || !safe.startsWith(writtenRef.current)) {
-      doc.open();
-      attachPreviewLinkGuard(doc);
+    const win = streamFrameRef.current?.contentWindow;
+    if (!win || !streamReadyRef.current) return;
+    if (openedRunRef.current !== runIdRef.current) {
       openedRunRef.current = runIdRef.current;
       writtenRef.current = "";
     }
-    if (safe.length > writtenRef.current.length) {
-      doc.write(safe.slice(writtenRef.current.length));
+    const safe = streamableHtml(liveHtmlRef.current);
+    if (safe && safe !== writtenRef.current) {
+      win.postMessage({ type: "apexium-stream", html: safe }, "*"); // opaque origin: "*" is the only target
       writtenRef.current = safe;
     }
   }, []);
 
-  // A remounted frame (e.g. after toggling the code view) starts blank: rewrite it.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== streamFrameRef.current?.contentWindow) return;
+      if ((e.data as { type?: string } | null)?.type !== "apexium-stream-ready") return;
+      streamReadyRef.current = true;
+      writtenRef.current = "";
+      flushStream();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [flushStream]);
+
+  // A remounted frame (e.g. after toggling the code view) starts blank: wait for its ready message.
   const streamFrameCallback = useCallback((el: HTMLIFrameElement | null) => {
     streamFrameRef.current = el;
+    streamReadyRef.current = false;
     openedRunRef.current = null;
     writtenRef.current = "";
-    if (el) flushStream();
-  }, [flushStream]);
+  }, []);
 
   const hideStream = useCallback(() => {
     awaitFinalRef.current = false;
     setStreamVisible(false);
-    try { streamFrameRef.current?.contentDocument?.close(); } catch { /* frame gone */ }
   }, []);
 
   // The final page loads in its own frame behind the streaming one; swap only
@@ -593,7 +564,7 @@ const Builder: React.FC = () => {
     try {
       // 202: the edit runs in the background; progress polling shows it live.
       await api.post(`/api/project/edit/${projectId}`, { message: trimmed });
-      setShowPreview(true);
+      setMobileView("preview");
       void pollProgress();
       void fetchCredits();
     } catch (error: any) {
@@ -657,21 +628,26 @@ const Builder: React.FC = () => {
   };
 
   if (loading) return (
-    <CenteredScreen>
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-12 h-12 rounded-2xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
-          <Loader2 className="w-6 h-6 text-purple-400 animate-spin" />
-        </div>
-        <p className="text-gray-500 text-sm">Loading project…</p>
+    <div className="flex h-dvh flex-col bg-bg" role="status" aria-label="Loading project">
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface px-4">
+        <Skeleton className="size-9" /><Skeleton className="h-4 w-40" /><Skeleton className="ml-auto h-8 w-24" />
       </div>
-    </CenteredScreen>
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden w-[360px] flex-col gap-3 border-r border-border bg-surface p-4 lg:flex">
+          <Skeleton className="h-9 w-full" /><Skeleton className="h-16 w-3/4" /><Skeleton className="ml-auto h-12 w-2/3" />
+        </div>
+        <div className="flex-1 p-4"><Skeleton className="h-full w-full" /></div>
+      </div>
+    </div>
   );
 
   if (!project) return (
     <CenteredScreen>
-      <div className="text-center">
-        <p className="text-gray-400 mb-4">Project not found.</p>
-        <button onClick={() => navigate("/project")} className="text-purple-400 hover:underline text-sm">← Back to projects</button>
+      <div className="flex max-w-sm flex-col items-center text-center">
+        <h1 className="text-h3 font-semibold">This project doesn't exist or isn't yours.</h1>
+        <Link to="/project" className={cn(buttonVariants({ variant: "secondary" }), "mt-6")}>
+          <ArrowLeft aria-hidden="true" />Back to your sites
+        </Link>
       </div>
     </CenteredScreen>
   );
@@ -679,237 +655,178 @@ const Builder: React.FC = () => {
   // A first run that ended without a page: show the failure state with "Try again".
   const runFailed = runStatus === "idle" && !project.current_code && (outcome === "failed" || outcome === "stopped");
   const showFrames = !!project.current_code || streamVisible;
+  const hasCode = !!project.current_code;
 
   return (
-    <div className="h-screen bg-[#030303] text-white flex flex-col overflow-hidden font-sans">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
+      <CreditConfirmDialog open={pendingMsg !== null} credits={credits} refillCountdown={refillCountdown}
+        onConfirm={confirmSend} onCancel={() => setPendingMsg(null)} />
 
-      {pendingMsg !== null && (
-        <CreditConfirmDialog credits={credits} refillCountdown={refillCountdown} onConfirm={confirmSend} onCancel={() => setPendingMsg(null)} />
-      )}
-
-      {/* Mobile sidebar drawer */}
-      <AnimatePresence>
-        {showSidebar && (
-          <>
-            <motion.div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setShowSidebar(false)} />
-            <motion.div
-              className="fixed inset-y-0 left-0 z-50 w-80 bg-[#0a0a0f] border-r border-white/5 flex flex-col lg:hidden"
-              initial={{ x: -320 }} animate={{ x: 0 }} exit={{ x: -320 }}
-              transition={{ type: "spring", stiffness: 320, damping: 30 }}>
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 shrink-0">
-                <span className="text-sm font-semibold text-white">Panel</span>
-                <button onClick={() => setShowSidebar(false)} className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <SidebarPanel {...sidebarProps} />
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Top Bar */}
-      <div className="h-14 border-b border-white/5 flex items-center justify-between px-3 sm:px-4 shrink-0 bg-black/40 backdrop-blur-xl gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <button onClick={() => setShowSidebar(true)}
-            className="lg:hidden p-2 rounded-xl hover:bg-white/5 text-gray-400 hover:text-white transition-colors shrink-0">
-            <Menu className="w-4 h-4" />
-          </button>
-          <button onClick={() => navigate("/project")}
-            className="p-2 rounded-xl hover:bg-white/5 text-gray-400 hover:text-white transition-colors shrink-0">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-white truncate max-w-[100px] sm:max-w-[160px] md:max-w-[240px]">{project.name}</p>
-            <p className="text-[10px] flex items-center gap-1">
-              {generating ? (
-                <><Loader2 className="w-2.5 h-2.5 animate-spin text-purple-400" /><span className="text-purple-400">{runText}</span></>
-              ) : runFailed ? (
-                <><AlertTriangle className="w-2.5 h-2.5 text-red-400" /><span className="text-red-400">{outcome === "stopped" ? "Generation stopped" : "Generation failed"}</span></>
-              ) : (
-                <><span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" /><span className="text-gray-500">Ready</span></>
-              )}
-            </p>
-          </div>
+      {/* Header (AC-2) */}
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 sm:px-4">
+        <Link to="/project" aria-label="Back to your sites" className={buttonVariants({ variant: "ghost", size: "icon" })}>
+          <ArrowLeft />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-small font-semibold" title={project.name}>{project.name}</h1>
+          <p aria-live="polite" className="flex items-center gap-1.5 text-caption">
+            {generating ? (
+              <><Loader2 aria-hidden="true" className="size-3 animate-spin text-accent-text" /><span className="truncate text-text-muted">{runText}</span></>
+            ) : runFailed ? (
+              <><AlertTriangle aria-hidden="true" className="size-3 text-danger" /><span className="text-danger">{outcome === "stopped" ? "Generation stopped" : "Generation failed"}</span></>
+            ) : (
+              <><span aria-hidden="true" className="size-1.5 rounded-full bg-success" /><span className="text-text-muted">Ready</span></>
+            )}
+          </p>
         </div>
 
-        <div className="hidden md:flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1 shrink-0">
-          {(["desktop", "tablet", "phone"] as Device[]).map((d) => (
-            <button key={d} onClick={() => setDevice(d)}
-              className={`p-2 rounded-lg transition-all ${device === d ? "bg-purple-500/30 text-purple-300" : "text-gray-500 hover:text-white"}`}>
-              {DeviceIcon[d]}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {generating && (
-            <button onClick={stopRun} disabled={stopping}
-              className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-              {stopping ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Square className="w-3.5 h-3.5" />}
+            <Button variant="outline" size="sm" onClick={stopRun} disabled={stopping} aria-label={stopping ? "Stopping" : "Stop"}>
+              {stopping ? <Loader2 className="animate-spin" /> : <Square />}
               <span className="hidden sm:inline">{stopping ? "Stopping" : "Stop"}</span>
-            </button>
+            </Button>
           )}
 
-          <div className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl border text-xs font-bold ${
-            credits < EDIT_COST ? "bg-red-500/10 border-red-500/20 text-red-400"
-            : credits < 20 ? "bg-amber-500/10 border-amber-500/20 text-amber-400"
-            : "bg-purple-500/10 border-purple-500/20 text-purple-300"
-          }`}>
-            <Zap className="w-3.5 h-3.5" /><span>{credits}</span>
-            <RefillCountdown credits={credits} refill={refill} onElapsed={fetchCredits} className="hidden sm:inline font-medium whitespace-nowrap" />
-          </div>
+          <span className="hidden items-center gap-2 sm:flex">
+            <CreditsChip credits={credits} className={credits < EDIT_COST ? "text-danger" : undefined} />
+            <RefillCountdown credits={credits} refill={refill} onElapsed={fetchCredits} className="hidden whitespace-nowrap text-caption text-text-muted xl:inline" />
+          </span>
 
-          <button onClick={() => setShowPreview((v) => !v)}
-            className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-gray-400 hover:text-white transition-all">
-            {showPreview ? <Code2 className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
+          <Menu>
+            <MenuTrigger aria-label="More actions" className={buttonVariants({ variant: "ghost", size: "icon" })}>
+              <MoreHorizontal />
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem onClick={() => setShowCode((v) => !v)} disabled={!hasCode}>
+                {showCode ? <Eye /> : <Code2 />}{showCode ? "Show preview" : "Show code"}
+              </MenuItem>
+              <MenuItem onClick={copyCode} disabled={!hasCode}>
+                {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy code"}
+              </MenuItem>
+              <MenuItem onClick={downloadCode} disabled={!hasCode}><Download />Download HTML</MenuItem>
+              <MenuSeparator />
+              <MenuItem onClick={saveCode} disabled={saving || !hasCode}>
+                {saving ? <Loader2 className="animate-spin" /> : <Save />}Save
+              </MenuItem>
+            </MenuContent>
+          </Menu>
 
-          <button onClick={() => setShowCode((v) => !v)}
-            className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
-              showCode ? "bg-purple-500/20 border-purple-500/30 text-purple-300" : "border-white/10 text-gray-400 hover:text-white hover:border-white/20"
-            }`}>
-            <Code2 className="w-3.5 h-3.5" /><span>Code</span>
-          </button>
+          {hasCode ? (
+            <Link to={`/editor/${project.id}`} aria-label="Edit on canvas"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <PencilRuler /><span className="hidden md:inline">Edit on canvas</span>
+            </Link>
+          ) : (
+            <Button variant="secondary" size="sm" disabled aria-label="Edit on canvas">
+              <PencilRuler /><span className="hidden md:inline">Edit on canvas</span>
+            </Button>
+          )}
 
-          <button onClick={copyCode} disabled={!project.current_code}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition-all disabled:opacity-30">
-            {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-          </button>
-
-          <button onClick={downloadCode} disabled={!project.current_code}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition-all disabled:opacity-30">
-            <Download className="w-3.5 h-3.5" />
-          </button>
-
-          <button onClick={saveCode} disabled={saving || !project.current_code}
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 text-gray-400 hover:text-white hover:border-white/20 transition-all disabled:opacity-30">
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">Save</span>
-          </button>
-
-          <button onClick={() => navigate(`/editor/${project.id}`)}
-            disabled={!project.current_code}
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition-all disabled:opacity-30">
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            <span className="hidden sm:inline">Drag & Drop</span>
-          </button>
-
-          <button onClick={togglePublish} disabled={publishing || !project.current_code}
-            className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-30 ${
-              project.isPublished
-                ? "bg-green-500/20 border border-green-500/30 text-green-400 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400"
-                : "bg-purple-600/30 border border-purple-500/40 text-purple-300 hover:bg-purple-600/50"
-            }`}>
-            {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              : project.isPublished ? <Globe className="w-3.5 h-3.5" /> : <GlobeLock className="w-3.5 h-3.5" />}
+          <Button size="sm" variant={project.isPublished ? "secondary" : "primary"} onClick={togglePublish}
+            disabled={!hasCode} loading={publishing}
+            aria-label={project.isPublished ? "Published. Select to unpublish" : "Publish"}>
+            {project.isPublished ? <Globe className="text-success" /> : <GlobeLock />}
             <span className="hidden sm:inline">{project.isPublished ? "Published" : "Publish"}</span>
-          </button>
+          </Button>
         </div>
+      </header>
+
+      {/* Phone view switch (AC-1) */}
+      <div role="tablist" aria-label="View" className="flex shrink-0 gap-1 border-b border-border bg-surface p-1 lg:hidden">
+        {(["chat", "preview"] as const).map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={mobileView === v}
+            aria-controls={v === "chat" ? "builder-chat" : "builder-preview"}
+            onClick={() => setMobileView(v)}
+            className="flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-small font-medium text-text-muted transition-colors duration-fast ease-standard focus-visible:focus-ring aria-selected:bg-accent-subtle aria-selected:text-text">
+            {v === "chat" ? <MessageSquare aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
+            {v === "chat" ? "Chat" : "Preview"}
+          </button>
+        ))}
       </div>
 
-      {/* Main Layout */}
-      <div className="flex flex-1 overflow-hidden">
-
-        <div className="hidden lg:flex w-80 shrink-0 border-r border-white/5 flex-col bg-black/20">
+      <div className="flex min-h-0 flex-1">
+        <aside id="builder-chat" aria-label="Chat and history"
+          className={cn("min-w-0 flex-1 flex-col border-border bg-surface lg:flex lg:w-[360px] lg:flex-none lg:border-r",
+            mobileView === "chat" ? "flex" : "hidden")}>
           <SidebarPanel {...sidebarProps} />
-        </div>
+        </aside>
 
-        <div className="flex-1 flex flex-col overflow-hidden bg-[#050505]">
-
-          {!showPreview && (
-            <div className="flex flex-col flex-1 overflow-hidden lg:hidden bg-[#0a0a0f]">
-              <SidebarPanel {...sidebarProps} />
+        <section id="builder-preview" aria-label="Preview"
+          className={cn("min-w-0 flex-1 flex-col lg:flex", mobileView === "preview" ? "flex" : "hidden")}>
+          {/* Preview toolbar (AC-3) */}
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+            <div role="group" aria-label="Preview size" className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5">
+              {DEVICES.map(({ value, label, Icon }) => (
+                <button key={value} type="button" aria-pressed={device === value} aria-label={label} title={label}
+                  onClick={() => setDevice(value)}
+                  className="grid size-8 place-items-center rounded-sm text-text-muted transition-colors duration-fast ease-standard hover:text-text focus-visible:focus-ring aria-pressed:bg-accent-subtle aria-pressed:text-text">
+                  <Icon className="size-4" />
+                </button>
+              ))}
             </div>
-          )}
+            <span className="text-caption text-text-muted">{showCode ? "Source code" : "Live preview"}</span>
+            {hasCode ? (
+              <Button variant="ghost" size="icon" aria-label="Reload preview" onClick={() => fetchProject(true)}>
+                <RefreshCw />
+              </Button>
+            ) : <span className="size-9" />}
+          </div>
 
-          <div className={`flex-col flex-1 overflow-hidden ${!showPreview ? "hidden lg:flex" : "flex"}`}>
-            <div className="h-10 border-b border-white/5 flex items-center justify-between px-4 shrink-0">
-              <div className="flex items-center gap-2 text-xs text-gray-500">
-                <Eye className="w-3.5 h-3.5" />
-                {showCode ? "Source Code" : "Live Preview"}
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex md:hidden items-center gap-1">
-                  {(["desktop", "tablet", "phone"] as Device[]).map((d) => (
-                    <button key={d} onClick={() => setDevice(d)}
-                      className={`p-1.5 rounded-lg transition-all ${device === d ? "bg-purple-500/30 text-purple-300" : "text-gray-500 hover:text-white"}`}>
-                      {DeviceIcon[d]}
-                    </button>
-                  ))}
-                </div>
+          <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-bg p-2 sm:p-4">
+            {showCode && hasCode ? (
+              <pre className="h-full w-full overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface p-4 font-mono text-caption leading-relaxed text-text sm:p-6">
+                {project.current_code}
+              </pre>
+            ) : showFrames ? (
+              <div className="relative h-full overflow-hidden rounded-lg border border-border shadow-lg transition-[width] duration-slow ease-standard"
+                style={{ width: DEVICE_WIDTH[device], maxWidth: "100%", background: SITE_CANVAS }}>
+                {/* The site's own canvas is white before its CSS loads, whatever the app theme (SITE_CANVAS). */}
                 {project.current_code && (
-                  <button onClick={() => fetchProject(true)}
-                    className="p-1.5 rounded-lg hover:bg-white/5 text-gray-500 hover:text-white transition-colors">
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
+                  <iframe
+                    key={project.current_version_index ?? "initial"}
+                    srcDoc={siteSrcDoc(project.current_code)}
+                    onLoad={onFinalFrameLoad}
+                    title="Preview of your site"
+                    className="absolute inset-0 h-full w-full border-none"
+                    sandbox={SITE_SANDBOX}
+                  />
+                )}
+                {/* Streaming frame: an opaque origin receiver fed by postMessage while a run is building (spec 0029) */}
+                <iframe
+                  ref={streamFrameCallback}
+                  srcDoc={STREAM_RECEIVER_SRCDOC}
+                  title="Live generation"
+                  className={cn("absolute inset-0 h-full w-full border-none", !streamVisible && "invisible")}
+                  style={{ background: SITE_CANVAS }}
+                  sandbox={SITE_SANDBOX}
+                />
+                {generating && phase !== "writing" && (
+                  <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-raised px-3 py-1.5 text-caption text-text shadow-md">
+                    <Loader2 aria-hidden="true" className="size-3 animate-spin text-accent-text" /><span>{runText}</span>
+                  </div>
                 )}
               </div>
-            </div>
-
-            <div className="flex-1 overflow-auto flex items-start justify-center p-2 sm:p-4 bg-[#060606]">
-              {showCode && project.current_code ? (
-                <div className="w-full h-full">
-                  <pre className="text-xs text-gray-300 bg-black/40 border border-white/5 rounded-2xl p-4 sm:p-6 overflow-auto h-full whitespace-pre-wrap font-mono leading-relaxed" style={{ scrollbarWidth: "thin" }}>
-                    {project.current_code}
-                  </pre>
-                </div>
-              ) : showFrames ? (
-                <div className="relative transition-all duration-500 h-full rounded-2xl overflow-hidden border border-white/5 shadow-2xl bg-white"
-                  style={{ width: DEVICE_WIDTH[device], maxWidth: "100%" }}>
-                  {project.current_code && (
-                    <iframe
-                      key={project.current_version_index ?? "initial"}
-                      srcDoc={withPreviewLinkGuard(project.current_code)}
-                      onLoad={onFinalFrameLoad}
-                      title="Preview"
-                      className="absolute inset-0 w-full h-full border-none"
-                      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
-                    />
-                  )}
-                  {/* Streaming frame: written with document.write while a run is building */}
-                  <iframe
-                    ref={streamFrameCallback}
-                    title="Live generation"
-                    className={`absolute inset-0 w-full h-full border-none bg-white ${streamVisible ? "" : "invisible"}`}
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
-                  />
-                  {generating && phase !== "writing" && (
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 text-xs text-purple-200 bg-black/70 backdrop-blur-xl border border-purple-500/30 rounded-full px-3 py-1.5">
-                      <Loader2 className="w-3 h-3 animate-spin" /><span>{runText}</span>
-                    </div>
-                  )}
-                </div>
-              ) : generating || runStatus === null ? (
-                <GeneratingPanel label={runText} />
-              ) : runFailed ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-4 p-8">
-                  <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-                    <AlertTriangle className="w-6 h-6 text-red-400" />
-                  </div>
-                  <p className="text-sm text-gray-400">
-                    {outcome === "stopped" ? "Generation stopped." : "Generation failed."} Your credits have been refunded.
-                  </p>
-                  <button onClick={() => navigate("/")}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors">
-                    Try again
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center h-full text-gray-600 gap-3">
-                  <Code2 className="w-12 h-12" />
-                  <p className="text-sm">No code generated yet.</p>
-                </div>
-              )}
-            </div>
+            ) : generating || runStatus === null ? (
+              <GeneratingPanel label={runText} />
+            ) : runFailed ? (
+              <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+                <span aria-hidden="true" className="grid size-14 place-items-center rounded-xl bg-danger-subtle text-danger">
+                  <AlertTriangle className="size-6" />
+                </span>
+                <p className="text-body text-text">
+                  {outcome === "stopped" ? "Generation stopped." : "Generation failed."} Your credits were refunded.
+                </p>
+                <Link to="/" className={buttonVariants()}>Try again</Link>
+              </div>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-text-muted">
+                <Code2 aria-hidden="true" className="size-10" />
+                <p className="text-small">No code generated yet.</p>
+              </div>
+            )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

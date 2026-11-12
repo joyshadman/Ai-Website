@@ -60,18 +60,18 @@ const LayerTreeItem: React.FC<{
         onDragOver={handleDragOver}
         onDragLeave={clearTimer}
         onDrop={e => { e.preventDefault(); e.stopPropagation(); clearTimer(); drag.drop(); }}
-        className={`relative flex items-center gap-1 px-2 py-1.5 rounded-lg cursor-pointer text-[11px] transition-colors group ${selectedId === component.id ? "bg-purple-500/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"} ${zone === "inside" ? "ring-1 ring-purple-500 bg-purple-500/10" : ""} ${drag.id === component.id ? "opacity-40" : ""}`}
+        className={`relative flex items-center gap-1 px-2 py-1.5 rounded-lg cursor-pointer text-[11px] transition-colors group ${selectedId === component.id ? "bg-accent-subtle text-accent-text" : "text-text-muted hover:bg-raised hover:text-text"} ${zone === "inside" ? "ring-1 ring-accent-text bg-accent-subtle" : ""} ${drag.id === component.id ? "opacity-40" : ""}`}
         style={{ paddingLeft: `${12 + depth * 16}px` }}>
         {(zone === "above" || zone === "below" || zone === "first") && (
-          <span aria-hidden className="absolute right-1 h-0.5 rounded-full bg-purple-500 pointer-events-none"
+          <span aria-hidden className="absolute right-1 h-0.5 rounded-full bg-accent pointer-events-none"
             style={{ left: `${8 + (zone === "first" ? depth + 1 : depth) * 16}px`, ...(zone === "above" ? { top: -1 } : { bottom: -1 }) }} />
         )}
         {hasChildren ? (
           <button onClick={e => { e.stopPropagation(); setOpen(!open); }} className="p-0.5" aria-label={open ? "Collapse" : "Expand"}>{open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}</button>
         ) : <span className="w-4" />}
         <span className="truncate">{component.name || COMPONENT_LABELS[component.type] || component.type}</span>
-        {component.type !== "element" && <span className="text-[9px] opacity-50 shrink-0">{COMPONENT_LABELS[component.type] || component.type}</span>}
-        <button onClick={e => { e.stopPropagation(); onDelete(component.id); }} aria-label="Delete" className="ml-auto opacity-0 group-hover:opacity-100 p-0.5 hover:bg-red-500/20 rounded text-red-400"><Trash2 className="w-3 h-3" /></button>
+        {component.type !== "element" && <span className="text-[10px] text-text-muted shrink-0">{COMPONENT_LABELS[component.type] || component.type}</span>}
+        <button onClick={e => { e.stopPropagation(); onDelete(component.id); }} aria-label="Delete" className="ml-auto opacity-0 group-hover:opacity-100 p-0.5 hover:bg-danger-subtle rounded text-danger"><Trash2 className="w-3 h-3" /></button>
       </div>
       {open && hasChildren && shownChildren.map(child => (
         <LayerTreeItem key={child.id} component={child} depth={depth + 1} selectedId={selectedId} drag={drag} onSelect={onSelect} onDelete={onDelete} />
@@ -118,7 +118,7 @@ export const LayersPanel: React.FC<{
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto p-2 space-y-0.5" style={{ scrollbarWidth: "thin" }}
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIndicator(null); }}>
-        {components.length === 0 ? <p className="text-xs text-gray-600 text-center py-8">No components yet. Add one from the Add tab.</p> : components.map(c => (
+        {components.length === 0 ? <p className="text-xs text-text-muted text-center py-8">No components yet. Add one from the Add tab.</p> : components.map(c => (
           <LayerTreeItem key={c.id} component={c} depth={0} selectedId={selectedId} drag={drag} onSelect={onSelect} onDelete={onDelete} />
         ))}
       </div>

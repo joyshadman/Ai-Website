@@ -1,196 +1,158 @@
-import React, { useState, FormEvent, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import {
-  Zap,
-  Wand2,
-  Globe,
-  Cpu,
-  BotMessageSquare,
-  Loader2,
-} from "lucide-react";
-import { authClient } from "@/lib/auth-client.ts";
 import { toast } from "sonner";
-import api from "@/configs/axios.ts";
+import { authClient } from "@/lib/auth-client";
+import api from "@/configs/axios";
 import { getApiErrorMessage } from "@/lib/api-error";
+import { heroCopy } from "./landing/copy";
+import { PromptBox, type PromptBoxHandle } from "./landing/PromptBox";
+import { ProductShot } from "./landing/ProductShot";
+import { ClosingCta, Examples, Faq, Features, HowItWorks } from "./landing/sections";
+import { usePublicConfig } from "./landing/usePublicConfig";
+import { clearPendingPrompt, savePendingPrompt, takePendingPrompt } from "./landing/pendingPrompt";
 
-interface GlassCardProps {
-  children: React.ReactNode;
-  className?: string;
-}
+/**
+ * index.html paints the headline and subline before the app loads (spec 0021 AC-11) and plays their
+ * entrance there. On that first render React's copies skip the entrance, so the swap doesn't flicker.
+ * Later visits to "/" (client navigation) animate as usual.
+ */
+let prerendered = document.documentElement.dataset.prerendered === "1";
 
-interface FeatureItem {
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-}
+/** Delay for the staggered hero entrance (spec 0021 AC-1): 80 ms apart, CSS only. */
+const rise = (i: number) => ({ "--ax-delay": `${i * 80}ms` }) as CSSProperties;
 
-const GlassCard: React.FC<GlassCardProps> = ({ children, className = "" }) => (
-  <motion.div className={`backdrop-blur-2xl bg-white/[0.03] border border-white/10 rounded-3xl shadow-2xl ${className}`}>
-    {children}
-  </motion.div>
-);
-
+/** The landing page (spec 0021). */
 export default function Home() {
   const navigate = useNavigate();
-  const [inputValue, setInputValue] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string>("");
   const { data: session, isPending } = authClient.useSession();
+  const config = usePublicConfig();
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const boxRef = useRef<PromptBoxHandle>(null);
+  const heroFormRef = useRef<HTMLDivElement>(null);
+  const signedIn = Boolean(session?.user);
+  const [skipIntro] = useState(prerendered);
+  useEffect(() => {
+    prerendered = false;
+    delete document.documentElement.dataset.prerendered;
+  }, []);
+  const intro = skipIntro ? "" : "ax-rise ";
 
+  // A failed Google sign in returns here with ?error=<code> (AC-12, unchanged from before).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const error = params.get("error");
-    if (!error) return;
+    const code = params.get("error");
+    if (!code) return;
     toast.error(
-      error === "state_mismatch"
+      code === "state_mismatch"
         ? "Sign-in session expired. Please try Google sign-in again."
-        : `Sign-in failed (${error}). Please try again.`
+        : `Sign-in failed (${code}). Please try again.`
     );
     window.history.replaceState({}, "", window.location.pathname);
   }, []);
 
-  const onSubmitHandler = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || loading) return;
-
-    if (isPending) return;
-
-    if (!session?.user) {
-      return toast.error("Please sign in to create a project");
-    }
-
-    setLoading(true);
-    setErrorMessage("");
-
-    try {
-      const { data } = await api.post<{ projectId: string }>(
-        "/api/user/project",
-        { initial_prompt: inputValue.trim() },
-        { timeout: 30_000 }
-      );
-
-      if (!data?.projectId) {
-        throw new Error("Project was created but no project id was returned.");
+  // AC-2, AC-4: the create is never cancelled on unmount; its response drives the navigation.
+  const create = useCallback(
+    async (text: string) => {
+      setBusy(true);
+      setError("");
+      try {
+        const { data } = await api.post<{ projectId: string }>(
+          "/api/user/project",
+          { initial_prompt: text },
+          { timeout: 30_000 }
+        );
+        if (!data?.projectId) throw new Error("Project was created but no project id was returned.");
+        navigate(`/project/${data.projectId}`);
+      } catch (err) {
+        setError(getApiErrorMessage(err, heroCopy.createFallback));
+        setBusy(false);
       }
+    },
+    [navigate]
+  );
 
-      toast.success("Project created — generating your site...");
-      navigate(`/project/${data.projectId}`);
-    } catch (error) {
-      const message = getApiErrorMessage(error, "Failed to create project");
-      setErrorMessage(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
+  // AC-3: after sign in, act on the pending prompt once the session has loaded. takePendingPrompt
+  // removes it before anything is sent, so StrictMode's second run and reloads find nothing.
+  useEffect(() => {
+    if (isPending) return;
+    const pending = takePendingPrompt();
+    if (!pending) return;
+    if (!session?.user) {
+      setPrompt(pending.prompt); // sign in failed or was refused: give the prompt back, never fire later
+      return;
     }
+    if (!pending.fresh) return;
+    setPrompt(pending.prompt);
+    void create(pending.prompt.trim());
+  }, [isPending, session?.user, create]);
+
+  const onSubmit = () => {
+    const text = prompt.trim();
+    if (!text || busy || isPending) return;
+    if (!session?.user) {
+      if (savePendingPrompt(text)) navigate("/auth/signin?redirectTo=/");
+      else toast(heroCopy.storageFallback); // storage blocked: stay, keep the prompt
+      return;
+    }
+    clearPendingPrompt();
+    void create(text);
   };
 
-  const features: FeatureItem[] = [
-    { icon: <Cpu />, title: "Neural Layouts", desc: "Our engine analyzes your prompt to generate unique visual structures." },
-    { icon: <Globe />, title: "Global CDN", desc: "Instant deployment across 100+ edge locations for blazing speed." },
-    { icon: <Zap />, title: "Perfect Performance", desc: "Every single build achieves a perfect 100 Lighthouse score." }
-  ];
+  const startFromCta = () => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heroFormRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    boxRef.current?.focus();
+  };
 
   return (
-    <div className="min-h-screen bg-[#030303] text-white overflow-x-hidden selection:bg-purple-500/30 font-sans">
-      <motion.div className="fixed inset-0 overflow-hidden pointer-events-none -z-10">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-purple-600/10 blur-[130px] rounded-full" />
-        <motion.div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-600/10 blur-[130px] rounded-full" />
-        <div
-          className="absolute inset-0 opacity-20 mix-blend-overlay pointer-events-none"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          }}
-        />
-        <motion.div
-          animate={{ x: [0, -40, 0], y: [0, -40, 0] }}
-          transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-          className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_80%_at_50%_0%,#000_70%,transparent_100%)]"
-        />
-      </motion.div>
-
-      <motion.section
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="relative pt-44 pb-20 px-6"
-      >
-        <div className="max-w-7xl mx-auto text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="relative z-10"
+    <div className="overflow-x-clip bg-bg text-text">
+      <section aria-labelledby="hero-title" className="px-6 pb-20 pt-[calc(var(--header-height)+64px)]">
+        <div className="mx-auto flex max-w-6xl flex-col items-center text-center">
+          <h1
+            id="hero-title"
+            className={`${intro}${skipIntro ? "" : "ax-rise-lcp "}max-w-4xl text-display font-semibold text-text md:text-display-lg`}
+            style={rise(0)}
           >
-            <h1 className="text-7xl md:text-9xl font-black tracking-tighter mb-8 bg-gradient-to-b from-white via-white to-white/40 bg-clip-text text-transparent leading-[1.05]">
-              Generate <br /> your future.
-            </h1>
-            <p className="text-gray-400 text-xl md:text-2xl max-w-3xl mx-auto mb-20 leading-relaxed font-light">
-              Apexium is the neural architect that transforms descriptions into fully animated, high-performance digital experiences.
-            </p>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="max-w-5xl mx-auto mb-40 relative group"
-          >
-            <form onSubmit={onSubmitHandler}>
-              <GlassCard className="relative p-3 flex flex-col md:flex-row items-center gap-3 border-white/20 shadow-[0_0_60px_-10px_rgba(168,85,247,0.15)] overflow-hidden">
-                <div className="flex-1 flex items-center px-6 w-full relative z-10">
-                  <BotMessageSquare className="w-5 h-5 mr-5 shrink-0 text-purple-400" />
-                  <input
-                    type="text"
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    disabled={loading}
-                    placeholder="Describe your vision (e.g. A glassy SaaS landing page)..."
-                    className="w-full bg-transparent py-7 text-2xl outline-none placeholder:text-gray-600 text-white font-medium disabled:opacity-50"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!inputValue.trim() || loading}
-                  className="w-full md:w-auto bg-white text-black p-6 rounded-2xl font-black text-lg flex items-center justify-center gap-3 hover:bg-purple-500 hover:text-white transition-all shadow-xl active:scale-95 group relative z-10 shrink-0 disabled:bg-gray-800 disabled:text-gray-500"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Materializing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Materialize</span>
-                      <Wand2 className="w-5 h-5" />
-                    </>
-                  )}
-                </button>
-              </GlassCard>
-            </form>
-            {errorMessage && <p className="mt-4 text-sm text-red-400">{errorMessage}</p>}
-          </motion.div>
-
-          <div className="max-w-7xl mx-auto mt-20">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-left">
-              {features.map((item, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                  className="p-8 rounded-3xl bg-white/[0.02] border border-white/5 hover:bg-white/[0.04] transition-all"
-                >
-                  <motion.div className="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400 mb-6">
-                    {item.icon}
-                  </motion.div>
-                  <h4 className="font-bold text-xl mb-2">{item.title}</h4>
-                  <p className="text-gray-500 leading-relaxed">{item.desc}</p>
-                </motion.div>
-              ))}
-            </div>
+            {heroCopy.title}
+          </h1>
+          <p className={`${intro}mt-6 max-w-2xl text-body text-text-muted md:text-h4 md:font-normal`} style={rise(1)}>
+            {heroCopy.subline}
+          </p>
+          <div ref={heroFormRef} className="ax-rise mt-10 w-full max-w-3xl" style={rise(2)}>
+            <PromptBox
+              ref={boxRef}
+              value={prompt}
+              onChange={v => {
+                setPrompt(v);
+                if (error) setError("");
+              }}
+              onSubmit={onSubmit}
+              busy={busy}
+              error={error}
+              config={config}
+              signedIn={signedIn && !isPending}
+            />
+          </div>
+          <div className="ax-rise mt-16 w-full" style={rise(3)}>
+            <ProductShot
+              name="hero"
+              alt="The Apexium builder, with the AI chat beside a generated site"
+              width={1600}
+              height={1000}
+              sizes="(min-width: 1152px) 1104px, calc(100vw - 48px)"
+              priority
+            />
           </div>
         </div>
-      </motion.section>
+      </section>
+
+      <HowItWorks />
+      <Examples />
+      <Features config={config} />
+      <Faq config={config} />
+      <ClosingCta onStart={startFromCta} />
     </div>
   );
 }

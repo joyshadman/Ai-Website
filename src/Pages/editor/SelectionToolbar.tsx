@@ -42,14 +42,14 @@ export const SelectionToolbar: React.FC<{
     { title: "Delete (Del)", icon: <Trash2 className="w-3 h-3" />, onClick: onDelete, enabled: true },
   ];
   return (
-    <div className="fixed z-40 flex items-center gap-0.5 bg-purple-600 rounded-md px-0.5 py-0.5 shadow-lg shadow-black/40"
+    <div className="fixed z-40 flex items-center gap-0.5 bg-accent rounded-md px-0.5 py-0.5 shadow-lg"
       style={{ top: pos.top, left: pos.left, transform: `translate(-100%, ${pos.above ? "-100%" : "0"})` }}
       onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
       {actions.map(a => (
         <button key={a.title} type="button" title={a.title} aria-label={a.title} disabled={!a.enabled}
           onPointerDown={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); a.onClick(); }}
-          className="p-1 rounded text-white hover:bg-white/20 disabled:opacity-35 disabled:hover:bg-transparent transition-colors">
+          className="p-1 rounded text-on-accent hover:bg-on-accent/20 disabled:opacity-35 disabled:hover:bg-transparent transition-colors">
           {a.icon}
         </button>
       ))}

@@ -111,10 +111,10 @@ export const MediaPicker: React.FC<{
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay backdrop-blur-sm"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div role="dialog" aria-modal="true" aria-labelledby="media-picker-title"
-            className="w-full max-w-2xl max-h-[80vh] flex flex-col backdrop-blur-xl bg-[#0a0a12]/95 border border-white/10 rounded-3xl shadow-2xl shadow-black/60 overflow-hidden"
+            className="w-full max-w-2xl max-h-[80vh] flex flex-col backdrop-blur-xl bg-raised border border-border rounded-3xl shadow-2xl overflow-hidden"
             initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 340, damping: 28 }}
             onClick={e => e.stopPropagation()}
@@ -122,10 +122,10 @@ export const MediaPicker: React.FC<{
             onDragOver={e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragOver(true); } }}
             onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); }}
             onDrop={e => { e.preventDefault(); setDragOver(false); upload(e.dataTransfer.files[0]); }}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <div>
-                <h2 id="media-picker-title" className="text-sm font-semibold text-white">Project media</h2>
-                <p className="text-[10px] text-gray-500">{formatBytes(usage.used)} of {formatBytes(usage.limit)} used · {mode === "link"
+                <h2 id="media-picker-title" className="text-sm font-semibold text-text">Project media</h2>
+                <p className="text-[10px] text-text-muted">{formatBytes(usage.used)} of {formatBytes(usage.limit)} used · {mode === "link"
                   ? "PDF, Office, OpenDocument, TXT, CSV, or ZIP up to 20 MB · images up to 5 MB"
                   : "JPEG, PNG, WebP, or GIF up to 5 MB"}</p>
               </div>
@@ -133,15 +133,15 @@ export const MediaPicker: React.FC<{
                 <input ref={fileRef} type="file" className="hidden" onChange={e => upload(e.target.files?.[0])}
                   accept={mode === "link" ? [...FILE_EXTS.map(x => `.${x}`), ...MEDIA_TYPES].join(",") : MEDIA_TYPES.join(",")} />
                 <button type="button" autoFocus onClick={() => fileRef.current?.click()} disabled={uploading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-xs font-semibold transition-colors">
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-on-accent text-xs font-semibold transition-colors">
                   {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
                   {uploading ? `Uploading ${uploadPct ?? 0}%` : "Upload"}
                 </button>
-                <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 transition-colors"><X className="w-4 h-4" /></button>
+                <button type="button" onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-text-muted hover:text-text hover:bg-raised transition-colors"><X className="w-4 h-4" /></button>
               </div>
             </div>
             {message && (
-              <p role="alert" className="mx-5 mt-3 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-[11px] text-red-300">
+              <p role="alert" className="mx-5 mt-3 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-danger-subtle border border-danger text-[11px] text-danger">
                 <AlertTriangle className="w-3 h-3 shrink-0" />{message}
               </p>
             )}
@@ -149,59 +149,59 @@ export const MediaPicker: React.FC<{
               <div role="tablist" aria-label="Media type" className="flex gap-1 px-5 pt-3">
                 {([["file", "Files"], ["image", "Images"]] as const).map(([value, label]) => (
                   <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-medium transition-colors ${tab === value ? "bg-purple-500/20 text-purple-200 border border-purple-500/30" : "text-gray-400 hover:text-white border border-transparent"}`}>
+                    className={`px-3 py-1 rounded-lg text-[11px] font-medium transition-colors ${tab === value ? "bg-accent-subtle text-accent-text border border-accent-text" : "text-text-muted hover:text-text border border-transparent"}`}>
                     {label}
                   </button>
                 ))}
               </div>
             )}
-            <div className={`relative flex-1 overflow-y-auto p-5 ${dragOver ? "ring-2 ring-inset ring-purple-500/60 bg-purple-500/5" : ""}`} style={{ scrollbarWidth: "thin" }}
+            <div className={`relative flex-1 overflow-y-auto p-5 ${dragOver ? "ring-2 ring-inset ring-accent-text bg-accent-subtle" : ""}`} style={{ scrollbarWidth: "thin" }}
               onScroll={e => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadMore(); }}>
               {status === "loading" ? (
                 <div className="grid grid-cols-3 gap-3">
-                  {Array.from({ length: 6 }).map((_, i) => <div key={i} className="aspect-square rounded-xl bg-white/5 animate-pulse" />)}
+                  {Array.from({ length: 6 }).map((_, i) => <div key={i} className="aspect-square rounded-xl bg-raised animate-pulse" />)}
                 </div>
               ) : status === "error" ? (
                 <div className="flex flex-col items-center justify-center text-center py-12 gap-2">
-                  <AlertTriangle className="w-6 h-6 text-red-400" />
-                  <p className="text-xs text-gray-300">Couldn't load this project's media.</p>
+                  <AlertTriangle className="w-6 h-6 text-danger" />
+                  <p className="text-xs text-text">Couldn't load this project's media.</p>
                   <button type="button" onClick={() => { setStatus("loading"); load(null).then(() => setStatus("ready")).catch(() => setStatus("error")); }}
-                    className="text-[11px] text-purple-300 hover:text-purple-200">Try again</button>
+                    className="text-[11px] text-accent-text hover:text-accent-text">Try again</button>
                 </div>
               ) : assets.length === 0 ? (
-                <div className="flex flex-col items-center justify-center text-center py-12 border-2 border-dashed border-white/10 rounded-2xl">
-                  <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-3">
+                <div className="flex flex-col items-center justify-center text-center py-12 border-2 border-dashed border-border rounded-2xl">
+                  <div className="w-12 h-12 rounded-2xl bg-accent-subtle border border-accent-subtle flex items-center justify-center text-accent-text mb-3">
                     {tab === "file" ? <FileIcon className="w-5 h-5" /> : <Image className="w-5 h-5" />}
                   </div>
-                  <h3 className="text-sm font-semibold text-gray-300 mb-1">{tab === "file" ? "No files yet" : "No images yet"}</h3>
-                  <p className="text-xs text-gray-600 max-w-xs mb-4">{tab === "file"
+                  <h3 className="text-sm font-semibold text-text mb-1">{tab === "file" ? "No files yet" : "No images yet"}</h3>
+                  <p className="text-xs text-text-muted max-w-xs mb-4">{tab === "file"
                     ? "Upload a PDF, document, or ZIP to offer it as a download."
                     : "Upload your logo or photos, or drop an image anywhere in this window."}</p>
-                  <button type="button" onClick={() => fileRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 hover:text-white hover:border-purple-500/30 transition-colors">{tab === "file" ? "Upload a file" : "Upload an image"}</button>
+                  <button type="button" onClick={() => fileRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-raised border border-border text-xs text-text hover:text-text hover:border-accent-text transition-colors">{tab === "file" ? "Upload a file" : "Upload an image"}</button>
                 </div>
               ) : tab === "file" ? (
                 <ul className="space-y-1.5">
                   {assets.map(asset => {
                     const Icon = fileTypeIcon(asset.mimeType);
                     return (
-                      <li key={asset.id} className="rounded-xl border border-white/10 bg-white/[0.03]">
+                      <li key={asset.id} className="rounded-xl border border-border bg-surface">
                         <div className="flex items-center gap-2 p-2">
                           <button type="button" onClick={() => onPick(asset)} title={`Use ${asset.fileName}`}
-                            className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
-                            <span className="w-8 h-8 shrink-0 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-300"><Icon className="w-4 h-4" /></span>
+                            className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-accent-text">
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-accent-subtle border border-accent-subtle flex items-center justify-center text-accent-text"><Icon className="w-4 h-4" /></span>
                             <span className="min-w-0">
-                              <span className="block truncate text-[11px] text-gray-200">{asset.fileName}</span>
-                              <span className="block text-[9px] text-gray-600">{formatBytes(asset.size)} · {new Date(asset.createdAt).toLocaleDateString()}</span>
+                              <span className="block truncate text-[11px] text-text">{asset.fileName}</span>
+                              <span className="block text-[9px] text-text-muted">{formatBytes(asset.size)} · {new Date(asset.createdAt).toLocaleDateString()}</span>
                             </span>
                           </button>
                           <button type="button" onClick={() => askRemove(asset)} aria-label={`Delete ${asset.fileName}`}
-                            className="p-1 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10"><Trash2 className="w-3 h-3" /></button>
+                            className="p-1 rounded text-text-muted hover:text-danger hover:bg-danger-subtle"><Trash2 className="w-3 h-3" /></button>
                         </div>
                         {confirm?.id === asset.id && (
                           <div className="flex items-center gap-2 px-2 pb-2">
-                            <p className="flex-1 text-[10px] text-amber-300">Used in {confirm.uses} place{confirm.uses === 1 ? "" : "s"}. Delete anyway?</p>
-                            <button type="button" onClick={() => remove(asset)} className="px-2 py-0.5 rounded bg-red-500/20 text-[10px] text-red-300 hover:bg-red-500/30">Delete</button>
-                            <button type="button" onClick={() => setConfirm(null)} className="px-2 py-0.5 rounded bg-white/5 text-[10px] text-gray-400 hover:text-white">Cancel</button>
+                            <p className="flex-1 text-[10px] text-warning">Used in {confirm.uses} place{confirm.uses === 1 ? "" : "s"}. Delete anyway?</p>
+                            <button type="button" onClick={() => remove(asset)} className="px-2 py-0.5 rounded bg-danger-subtle text-[10px] text-danger hover:bg-danger-subtle">Delete</button>
+                            <button type="button" onClick={() => setConfirm(null)} className="px-2 py-0.5 rounded bg-raised text-[10px] text-text-muted hover:text-text">Cancel</button>
                           </div>
                         )}
                       </li>
@@ -211,27 +211,27 @@ export const MediaPicker: React.FC<{
               ) : (
                 <div className="grid grid-cols-3 gap-3">
                   {assets.map(asset => (
-                    <div key={asset.id} className="group rounded-xl border border-white/10 bg-white/[0.03] overflow-hidden">
+                    <div key={asset.id} className="group rounded-xl border border-border bg-surface overflow-hidden">
                       <button type="button" onClick={() => onPick(asset)} title={`Use ${asset.fileName}`}
-                        className="block w-full aspect-square bg-black/40 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        className="block w-full aspect-square bg-surface focus:outline-none focus:ring-2 focus:ring-accent-text">
                         <img src={asset.url} alt={asset.alt} className="w-full h-full object-cover" loading="lazy" />
                       </button>
                       <div className="p-2 space-y-1">
                         <div className="flex items-center gap-1">
-                          <span className="flex-1 min-w-0 truncate text-[10px] text-gray-300" title={asset.fileName}>{asset.fileName}</span>
+                          <span className="flex-1 min-w-0 truncate text-[10px] text-text" title={asset.fileName}>{asset.fileName}</span>
                           <button type="button" onClick={() => askRemove(asset)} aria-label={`Delete ${asset.fileName}`}
-                            className="p-0.5 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10"><Trash2 className="w-3 h-3" /></button>
+                            className="p-0.5 rounded text-text-muted hover:text-danger hover:bg-danger-subtle"><Trash2 className="w-3 h-3" /></button>
                         </div>
-                        <p className="text-[9px] text-gray-600">{asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}{formatBytes(asset.size)}</p>
+                        <p className="text-[9px] text-text-muted">{asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}{formatBytes(asset.size)}</p>
                         <input defaultValue={asset.alt} placeholder="Default alt text" maxLength={300} aria-label={`Alt text for ${asset.fileName}`}
                           onBlur={e => saveAlt(asset, e.target.value)} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                          className="w-full bg-white/5 border border-white/10 rounded px-1.5 py-0.5 text-[10px] text-white placeholder-gray-600 focus:outline-none focus:border-purple-500/40" />
+                          className="w-full bg-raised border border-border rounded px-1.5 py-0.5 text-[10px] text-text placeholder:text-text-muted focus:outline-none focus:border-accent-text" />
                         {confirm?.id === asset.id && (
                           <div className="space-y-1 pt-1">
-                            <p className="text-[10px] text-amber-300">Used in {confirm.uses} place{confirm.uses === 1 ? "" : "s"}. Delete anyway?</p>
+                            <p className="text-[10px] text-warning">Used in {confirm.uses} place{confirm.uses === 1 ? "" : "s"}. Delete anyway?</p>
                             <div className="flex gap-1">
-                              <button type="button" onClick={() => remove(asset)} className="flex-1 py-0.5 rounded bg-red-500/20 text-[10px] text-red-300 hover:bg-red-500/30">Delete</button>
-                              <button type="button" onClick={() => setConfirm(null)} className="flex-1 py-0.5 rounded bg-white/5 text-[10px] text-gray-400 hover:text-white">Cancel</button>
+                              <button type="button" onClick={() => remove(asset)} className="flex-1 py-0.5 rounded bg-danger-subtle text-[10px] text-danger hover:bg-danger-subtle">Delete</button>
+                              <button type="button" onClick={() => setConfirm(null)} className="flex-1 py-0.5 rounded bg-raised text-[10px] text-text-muted hover:text-text">Cancel</button>
                             </div>
                           </div>
                         )}
@@ -240,9 +240,9 @@ export const MediaPicker: React.FC<{
                   ))}
                 </div>
               )}
-              {loadingMore ? <div className="flex justify-center pt-4"><Loader2 className="w-4 h-4 animate-spin text-purple-400" /></div>
+              {loadingMore ? <div className="flex justify-center pt-4"><Loader2 className="w-4 h-4 animate-spin text-accent-text" /></div>
                 : nextCursor && status === "ready" && (
-                  <div className="flex justify-center pt-4"><button type="button" onClick={loadMore} className="text-[11px] text-purple-300 hover:text-purple-200">Load more</button></div>
+                  <div className="flex justify-center pt-4"><button type="button" onClick={loadMore} className="text-[11px] text-accent-text hover:text-accent-text">Load more</button></div>
                 )}
             </div>
           </motion.div>

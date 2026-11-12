@@ -63,3 +63,6 @@ export const COMPONENT_LABELS: Record<string, string> = {
   map: "Map", "code-block": "Code Block", "html-embed": "HTML Embed",
   logo: "Logo", element: "Element",
 };
+
+/** A generated site's default page colour (browsers default to white), not an app colour (spec 0025). */
+export const SITE_CANVAS = "#FFFFFF";

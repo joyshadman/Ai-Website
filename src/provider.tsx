@@ -14,7 +14,12 @@ const AuthLink = ({ href, className, children }: {
   </NavLink>
 )
 
-export function Providers({ children }: { children: React.ReactNode }) {
+/**
+ * better-auth-ui's provider. It is large (its forms pull in zod), so it wraps only the three places that
+ * use better-auth-ui (the auth page, Settings, and the navbar account button), never the whole app.
+ * That keeps it out of the landing page's first download (spec 0021 AC-11).
+ */
+export function AuthUI({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   return (
     <AuthUIProvider
@@ -24,6 +29,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       Link={AuthLink}
       social={{ providers: ["google"] }}
       credentials={false}
+      emailOTP // sign in with a 6 digit email code (spec 0022)
+      deleteUser // the Delete account card in Settings (spec 0035; the API allows it)
     >
       {children}
     </AuthUIProvider>

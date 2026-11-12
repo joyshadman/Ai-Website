@@ -1,22 +1,26 @@
 import React, { useState, useReducer, useRef, useCallback, useMemo, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import type { Page, Device, EditorComponent, SiteStyles, MediaAsset, ComponentType, StyleProperties } from "@/types/editor";
 import { historyReducer } from "./editor/history";
 import { type PickerMode, MediaPicker } from "./editor/MediaPicker";
 import type { ChooseImage, ChooseFile, SectionTarget } from "./editor/elementEditors";
 import { canvasStyle, editorFontLinks } from "@/lib/siteStyles";
-import { canvasElement, finishCanvasEdit } from "./editor/canvasFrame";
+import { canvasElement, finishCanvasEdit, scriptFreeHtml } from "./editor/canvasFrame";
 import { CanvasFrame } from "./editor/CanvasFrame";
 import { findComponent, locate, ancestorsOf, replaceComponent, insertionPoint, linkConflict, LINK_REFUSAL, moveAllowed, insertAt, type Placement, moveTo, removeComponent, cloneComponents, cloneWithNewIds, isEditorComponent, sanitizePasted, applyImageSwap } from "./editor/tree";
 import { useSensors, useSensor, PointerSensor, type DragStartEvent, type DragEndEvent, DndContext, closestCenter, DragOverlay } from "@dnd-kit/core";
 import { uniqueAnchor, hasLinkedAncestor, LINKABLE_TYPES, hasLinkedDescendant, uniqueSlug, normalizeLoadedPages, walkComponents } from "@/lib/links";
 import { toast } from "sonner";
-import { uid, defaultProps, COMPONENT_LABELS, CONTAINER_TYPES, DEVICE_WIDTHS } from "./editor/constants";
+import { uid, defaultProps, COMPONENT_LABELS, CONTAINER_TYPES, DEVICE_WIDTHS, SITE_CANVAS } from "./editor/constants";
 import api from "@/configs/axios";
+import { getApiErrorMessage } from "@/lib/api-error";
 import { setPublished } from "@/lib/publish";
 import { applyStylePatch } from "./editor/stylePatch";
 import { generateHtml } from "./editor/renderHtml";
-import { Loader2, X, AlertTriangle, FileText, Layers, Plus, Settings, ChevronRight, Globe, Copy, Trash2 } from "lucide-react";
+import { X, AlertTriangle, FileText, Layers, Plus, Settings, ChevronRight, Copy, Trash2 } from "lucide-react";
 import { countMediaUses } from "./editor/mediaUtils";
 import { EditorToolbar } from "./editor/EditorToolbar";
 import { PreviewMode } from "./editor/PreviewMode";
@@ -27,6 +31,8 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { SortableItem } from "./editor/SortableItem";
 import { SelectionToolbar, crumbText } from "./editor/SelectionToolbar";
 import { StylesPanel } from "./editor/StylesPanel";
+
+import { useHeaderHeight } from "@/lib/layout";
 
 const MOVE_REFUSAL = "That can't go there";
 
@@ -60,6 +66,7 @@ const CANVAS_HOVER_CSS = `
 const EditorPage: React.FC = () => {
   const { projectId = "" } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  useHeaderHeight(48); // the editor toolbar, so toasts sit below it (spec 0019 AC-7)
 
   const [pages, setPages] = useState<Page[]>([]);
   const [activePageId, setActivePageId] = useState<string>("page-1");
@@ -70,6 +77,8 @@ const EditorPage: React.FC = () => {
   const [preview, setPreview] = useState(false);
   const [typing, setTyping] = useState(false);
   const [leftTab, setLeftTab] = useState<"pages" | "layers" | "add">("layers");
+  // Below 768px the side panels are drawers over the canvas; on wider screens this changes nothing.
+  const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
   const [layersDragging, setLayersDragging] = useState(false);
   const [canvasScrollEl, setCanvasScrollEl] = useState<HTMLDivElement | null>(null);
   // The last copied element, for when the system clipboard cannot be read.
@@ -289,10 +298,14 @@ const EditorPage: React.FC = () => {
       // only a changed favicon is sent, and the server merges it by key (spec 0006).
       const favicon = siteStyles.favicon ?? "";
       const sendFavicon = faviconDirty;
-      await api.put(`/api/websites/${projectId}`, {
+      const { data: result } = await api.put<{ removed?: string[] }>(`/api/websites/${projectId}`, {
         pageData: sendFavicon ? { pages, globalStyles: { favicon } } : { pages },
         name: websiteName,
       });
+      // The server strips page level tags from HTML embeds and says what it removed (spec 0031 AC-4).
+      if (result?.removed?.length) {
+        toast.warning(`Some code was removed from an HTML embed: ${result.removed.join(", ")}. Embeds can't change how the whole page loads.`);
+      }
       // A favicon changed again while this save ran stays dirty for the next one.
       if (sendFavicon) setFaviconDirty(dirty => dirty && faviconRef.current !== favicon);
       // Edits made while this request ran stay unsaved, so the next auto save picks them up.
@@ -301,9 +314,11 @@ const EditorPage: React.FC = () => {
       setSaveFailed(false);
       ok = unchanged;
       if (!quiet) toast.success("Saved");
-    } catch {
+    } catch (err) {
       setSaveFailed(true);
-      toast.error("Save failed. Your changes are still here, use Retry to try again.");
+      // A rule refusal (400, e.g. an oversized embed) says what to fix; anything else offers Retry.
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      toast.error(status === 400 ? getApiErrorMessage(err, "Save failed.") : "Save failed. Your changes are still here, use Retry to try again.");
     }
     setSaving(false);
     return ok;
@@ -493,6 +508,7 @@ const EditorPage: React.FC = () => {
     if (mod && key === "d") { e.preventDefault(); handleDuplicate(); return; }
     // Native copy wins while text is selected.
     if (mod && key === "c") { if (!window.getSelection()?.toString() && selected) { e.preventDefault(); handleCopy(); } return; }
+    if (e.key === "Escape" && drawer) { setDrawer(null); return; }
     if (!selectedId) return;
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); handleMoveBy(e.key === "ArrowUp" ? -1 : 1); return; }
     if (e.key === "Escape") { handleSelectParent(); return; }
@@ -525,71 +541,79 @@ const EditorPage: React.FC = () => {
   }, [selectedId, leftTab]);
 
   if (loading) return (
-    <div className="h-screen bg-[#030712] flex items-center justify-center">
-      <Loader2 className="w-6 h-6 animate-spin text-purple-400" />
+    <div className="flex h-dvh flex-col bg-bg" role="status" aria-label="Loading the editor">
+      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface px-4">
+        <Skeleton className="size-8" /><Skeleton className="h-4 w-32" /><Skeleton className="ml-auto h-8 w-40" />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden w-52 flex-col gap-2 border-r border-border bg-surface p-3 md:flex">
+          <Skeleton className="h-7 w-full" /><Skeleton className="h-5 w-3/4" /><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-3/4" />
+        </div>
+        <div className="flex-1 p-6"><Skeleton className="h-full w-full" /></div>
+        <div className="hidden w-64 border-l border-border bg-surface md:block" />
+      </div>
     </div>
   );
 
   if (error) return (
-    <div className="h-screen bg-[#030712] flex items-center justify-center flex-col gap-4">
-      <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400">
-        <X className="w-6 h-6" />
+    <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-text">
+      <span aria-hidden="true" className="grid size-14 place-items-center rounded-xl bg-danger-subtle text-danger"><X className="size-6" /></span>
+      <h1 className="text-h4 font-semibold">The editor couldn't open this site.</h1>
+      <p className="max-w-md text-small text-text-muted">{error}</p>
+      <div className="flex gap-2">
+        <Link to="/project" className={buttonVariants({ variant: "secondary" })}>Back to your sites</Link>
+        <Button onClick={() => window.location.reload()}>Try again</Button>
       </div>
-      <p className="text-sm text-gray-400">{error}</p>
-      <p className="text-xs text-gray-600">Project ID: {projectId}</p>
-      <button onClick={() => navigate(-1)} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-400 hover:text-white transition-colors">Go Back</button>
     </div>
   );
 
-  // Debug panel shown only when no page loaded; an empty page shows the empty canvas (AC-5)
+  // No pages loaded at all: a proper empty state; the old debug values sit behind Technical details (AC-5)
   if (!loading && pages.length === 0) {
     return (
-      <div className="h-screen bg-[#030712] flex items-center justify-center flex-col gap-4 p-8">
-        <div className="w-14 h-14 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center text-yellow-400">
-          <AlertTriangle className="w-6 h-6" />
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-text">
+        <span aria-hidden="true" className="grid size-14 place-items-center rounded-xl bg-warning-subtle text-warning"><AlertTriangle className="size-6" /></span>
+        <h1 className="text-h4 font-semibold">This page has no content to edit yet.</h1>
+        <p className="max-w-md text-small text-text-muted">Ask the AI chat to build the page, then come back to edit it here.</p>
+        <div className="flex gap-2">
+          <Link to={`/project/${projectId}`} className={buttonVariants()}>Open the AI chat</Link>
+          <Button variant="secondary" onClick={() => window.location.reload()}>Reload</Button>
         </div>
-        <h3 className="text-sm font-semibold text-gray-300">No Components Loaded</h3>
-        <div className="bg-black/40 border border-white/10 rounded-xl p-6 max-w-lg w-full space-y-2 font-mono text-xs">
-          <div className="text-purple-400 font-bold mb-3">🔍 Debug Panel</div>
-          {[
-            { label: "Project ID", value: projectId },
-            { label: "Fetch Success", value: String(!loading && !error) },
-            { label: "API Error", value: error || "none" },
-            { label: "Pages Count", value: String(pages.length) },
-            { label: "Components Count", value: String(components.length) },
-            { label: "Pages Data", value: JSON.stringify(pages.map((p: any) => ({ id: p.id, name: p.name, slug: p.slug, comps: p.components?.length || 0 })), null, 2) },
-          ].map(d => (
-            <div key={d.label} className="flex justify-between gap-4">
-              <span className="text-gray-500">{d.label}:</span>
-              <span className="text-gray-300 text-right max-w-[60%] truncate">{d.value}</span>
-            </div>
-          ))}
-        </div>
-        <button onClick={() => window.location.reload()} className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs text-white font-semibold transition-colors">
-          Reload Page
-        </button>
+        <details className="mt-4 w-full max-w-lg rounded-md border border-border bg-surface p-4 text-left">
+          <summary className="cursor-pointer text-small text-text-muted">Technical details</summary>
+          <dl className="mt-3 space-y-1 font-mono text-caption">
+            {[
+              { label: "Project ID", value: projectId },
+              { label: "Pages", value: String(pages.length) },
+              { label: "Components", value: String(components.length) },
+            ].map(d => (
+              <div key={d.label} className="flex justify-between gap-4">
+                <dt className="text-text-muted">{d.label}</dt><dd className="truncate text-text">{d.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </div>
     );
   }
 
   if (readOnlyCode) return (
-    <div className="h-screen flex flex-col bg-[#030712] text-gray-100 overflow-hidden">
-      <div className="px-4 py-3 border-b border-white/10 bg-black/30 flex items-center justify-between gap-4 shrink-0" role="status">
-        <div className="flex items-start gap-3 min-w-0">
-          <AlertTriangle className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-warning bg-warning-subtle px-4 py-3" role="status">
+        <div className="flex min-w-0 items-start gap-3">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-white truncate">{websiteName} can't be edited by hand</p>
-            <p className="text-xs text-gray-400">This page shows exactly as it was generated. You can still change it by asking in the AI chat.</p>
+            <h1 className="truncate text-small font-semibold text-text">{websiteName} can't be edited by hand</h1>
+            <p className="text-caption text-text-muted">This page shows exactly as it was generated. You can still change it by asking in the AI chat.</p>
           </div>
         </div>
-        <button onClick={() => navigate(`/project/${projectId}`)} className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition-colors shrink-0">Open AI chat</button>
+        <Link to={`/project/${projectId}`} className={cn(buttonVariants({ size: "sm" }), "shrink-0")}>Open AI chat</Link>
       </div>
-      <iframe title="Generated site" srcDoc={readOnlyCode} sandbox="" className="flex-1 w-full border-0 bg-white" />
+      <iframe title="Generated site" srcDoc={scriptFreeHtml(readOnlyCode)} sandbox="" className="w-full flex-1 border-0" style={{ background: SITE_CANVAS }} />
     </div>
   );
 
   return (
-    <div className="h-screen flex flex-col bg-[#030712] text-gray-100 overflow-hidden selection:bg-purple-500/30">
+    <div className="h-screen flex flex-col bg-bg text-text overflow-hidden selection:bg-accent-subtle">
       <style>{CANVAS_HOVER_CSS}</style>
       <MediaPicker projectId={projectId} open={picker !== null} mode={picker?.mode ?? "image"} onClose={() => setPicker(null)}
         onPick={asset => { picker?.onPick(asset); setPicker(null); }}
@@ -598,24 +622,29 @@ const EditorPage: React.FC = () => {
         device={device} onDeviceChange={d => { finishCanvasEdit(); setDevice(d); }}
         onUndo={() => afterTyping("undo")} onRedo={() => afterTyping("redo")} canUndo={canUndo} canRedo={canRedo}
         onSave={() => afterTyping("save")} saving={saving} saved={saved} saveFailed={saveFailed}
-        preview={preview} onPreviewToggle={() => { finishCanvasEdit(); setPreview(p => !p); }}
+        preview={preview} onPreviewToggle={() => { finishCanvasEdit(); setDrawer(null); setPreview(p => !p); }}
+        drawer={drawer} onDrawerToggle={side => { finishCanvasEdit(); setDrawer(d => d === side ? null : side); }}
         projectName={websiteName} onBack={() => { void handleBack(); }}
+        isPublished={isPublished} publishing={publishing} onPublish={() => afterTyping("publish")}
       />
 
       {preview ? (
         <PreviewMode html={previewHtml} device={device} />
       ) : (
-        <div className="flex flex-1 overflow-hidden">
-          {/* Left: Pages, Layers, and Add tabs (AC-4) */}
-          <div className="w-52 border-r border-white/10 bg-black/20 shrink-0 overflow-hidden flex flex-col">
-            <div className="flex border-b border-white/5 shrink-0" role="tablist">
+        <div className="relative flex flex-1 overflow-hidden">
+          {drawer && (
+            <button aria-label="Close panel" onClick={() => setDrawer(null)} className="md:hidden absolute inset-0 z-30 bg-overlay" />
+          )}
+          {/* Left: Pages, Layers, and Add tabs (AC-4). A drawer from the left below 768px. */}
+          <div id="editor-left-panel" className={`${drawer === "left" ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 left-0 z-40 md:z-auto w-64 max-w-[85vw] md:w-52 border-r border-border bg-bg md:bg-surface shrink-0 overflow-hidden flex-col`}>
+            <div className="flex border-b border-border shrink-0" role="tablist">
               {([
                 { key: "pages" as const, label: "Pages", icon: <FileText className="w-3 h-3" /> },
                 { key: "layers" as const, label: "Layers", icon: <Layers className="w-3 h-3" /> },
                 { key: "add" as const, label: "Add", icon: <Plus className="w-3 h-3" /> },
               ]).map(t => (
                 <button key={t.key} role="tab" aria-selected={leftTab === t.key} onClick={() => setLeftTab(t.key)}
-                  className={`flex-1 flex items-center justify-center gap-1 py-2 text-[10px] font-semibold uppercase tracking-wider transition-colors ${leftTab === t.key ? "text-purple-400 border-b-2 border-purple-500" : "text-gray-600 hover:text-gray-400 border-b-2 border-transparent"}`}>
+                  className={`flex-1 flex items-center justify-center gap-1 py-2 text-[10px] font-semibold uppercase tracking-wider transition-colors ${leftTab === t.key ? "text-accent-text border-b-2 border-accent" : "text-text-muted hover:text-text-muted border-b-2 border-transparent"}`}>
                   {t.icon}{t.label}
                 </button>
               ))}
@@ -628,7 +657,7 @@ const EditorPage: React.FC = () => {
                   onRenameWebsite={handleRenameWebsite}
                   favicon={siteStyles.favicon ?? ""} onFaviconChange={handleFaviconChange} onChooseImage={openPicker} />
               ) : leftTab === "layers" ? (
-                <LayersPanel components={components} selectedId={selectedId} onSelect={handleSelect} onDelete={handleDelete}
+                <LayersPanel components={components} selectedId={selectedId} onSelect={id => { handleSelect(id); setDrawer(null); }} onDelete={handleDelete}
                   onMove={(id, to) => placeComponent(id, to, "Moved")} onDraggingChange={setLayersDragging} />
               ) : (
                 <ComponentsPanel onAddComponent={handleAddComponent} />
@@ -637,10 +666,10 @@ const EditorPage: React.FC = () => {
           </div>
 
           {/* Center: Canvas with @dnd-kit */}
-          <div ref={setCanvasScrollEl} className="flex-1 overflow-auto bg-gray-950" style={{ scrollbarWidth: "thin" }}
+          <div ref={setCanvasScrollEl} className="flex-1 overflow-auto bg-bg" style={{ scrollbarWidth: "thin" }}
             onClick={() => setSelectedId(null)}
           >
-            <div className="min-h-full flex items-start justify-center p-6">
+            <div className="min-h-full flex items-start justify-center p-2 md:p-6">
               <div style={{ ...(usesFrame ? { height: "calc(100vh - 150px)" } : { ...canvasBodyStyle, minHeight: "calc(100vh - 100px)" }), width: DEVICE_WIDTHS[device], maxWidth: "100%", transition: "width 0.3s" }}
                 className={`editor-canvas relative bg-transparent ${dragId || layersDragging ? "editor-dragging" : ""}`}>
                 {usesFrame ? (
@@ -649,16 +678,16 @@ const EditorPage: React.FC = () => {
                     onSave={saveAfterFrameEdit} onImageSwap={handleImageSwap} onChooseFile={openFilePicker} onTypingChange={setTyping}
                     onMove={handleCanvasMove} onResize={handleCanvasResize} />
                 ) : components.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-[60vh] text-center border-2 border-dashed border-white/10 rounded-2xl p-8">
-                    <div className="w-14 h-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mb-4">
+                  <div className="flex flex-col items-center justify-center h-[60vh] text-center border-2 border-dashed border-border rounded-2xl p-8">
+                    <div className="w-14 h-14 rounded-2xl bg-accent-subtle border border-accent-subtle flex items-center justify-center text-accent-text mb-4">
                       <Plus className="w-6 h-6" />
                     </div>
-                    <h3 className="text-sm font-semibold text-gray-300 mb-1">Canvas is empty</h3>
-                    <p className="text-xs text-gray-600 max-w-xs mb-4">Click a component from the left panel to add it here.</p>
+                    <h3 className="text-sm font-semibold text-text mb-1">Canvas is empty</h3>
+                    <p className="text-xs text-text-muted max-w-xs mb-4">Click a component from the left panel to add it here.</p>
                     <div className="flex gap-2">
                       {["container", "heading", "button", "image"].map(t => (
                         <button key={t} onClick={() => handleAddComponent(t as ComponentType)}
-                          className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-400 hover:text-white hover:border-purple-500/30 transition-colors">
+                          className="px-3 py-1.5 rounded-lg bg-raised border border-border text-xs text-text-muted hover:text-text hover:border-accent-text transition-colors">
                           + {COMPONENT_LABELS[t]}
                         </button>
                       ))}
@@ -676,7 +705,7 @@ const EditorPage: React.FC = () => {
                     </SortableContext>
                     <DragOverlay>
                       {dragId ? (
-                        <div className="p-2 rounded-lg bg-purple-500/20 border border-purple-500/30 text-xs text-purple-300">
+                        <div className="p-2 rounded-lg bg-accent-subtle border border-accent-text text-xs text-accent-text">
                           Moving...
                         </div>
                       ) : null}
@@ -693,54 +722,49 @@ const EditorPage: React.FC = () => {
               onDuplicate={handleDuplicate} onDelete={() => handleDelete(selectedId)} />
           )}
 
-          {/* Right: Styles Panel */}
-          <div className="w-64 border-l border-white/10 bg-black/20 shrink-0 overflow-hidden flex flex-col">
+          {/* Right: Styles Panel. A drawer from the right below 768px. */}
+          <div id="editor-right-panel" className={`${drawer === "right" ? "flex" : "hidden"} md:flex absolute md:static inset-y-0 right-0 z-40 md:z-auto w-72 max-w-[85vw] md:w-64 border-l border-border bg-bg md:bg-surface shrink-0 overflow-hidden flex-col`}>
             {selected ? (
               <StylesPanel component={selected} device={device} onUpdate={handleUpdateComponent}
                 pages={pages} linkBlockedReason={linkBlockedReason} onLinkUpdate={handleLinkUpdate} onChooseImage={openPicker} onChooseFile={openFilePicker} />
             ) : (
-              <div className="flex items-center justify-center h-full text-xs text-gray-600 p-6 text-center">
-                <div><Settings className="w-8 h-8 mx-auto mb-2 opacity-30" />Select a component to edit its styles</div>
+              <div className="flex items-center justify-center h-full text-xs text-text-muted p-6 text-center">
+                <div><Settings aria-hidden="true" className="w-8 h-8 mx-auto mb-2 opacity-30" />Select an element on the canvas to edit its style.</div>
               </div>
             )}
           </div>
         </div>
       )}
 
-      <div className="h-8 border-t border-white/10 bg-black/30 px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <span className="text-[10px] text-gray-600">
+      <div className="h-8 border-t border-border bg-surface px-2 md:px-4 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <span className="hidden md:inline text-[10px] text-text-muted shrink-0">
             {components.length} component{components.length !== 1 ? "s" : ""}
           </span>
           {activePage && (
-            <nav aria-label="Selection path" className="flex items-center gap-0.5 text-[10px] min-w-0">
-              <button onClick={() => setSelectedId(null)} className="text-purple-400 hover:text-purple-300 transition-colors">{crumbText(activePage.name)}</button>
+            <nav aria-label="Selection path" className="flex items-center gap-0.5 text-[10px] min-w-0 overflow-x-auto whitespace-nowrap" style={{ scrollbarWidth: "none" }}>
+              <button onClick={() => setSelectedId(null)} className="text-accent-text hover:text-accent-text transition-colors">{crumbText(activePage.name)}</button>
               {breadcrumb.map((c, i) => (
                 <React.Fragment key={c ? c.id : `gap-${i}`}>
-                  <ChevronRight className="w-2.5 h-2.5 text-gray-700 shrink-0" />
+                  <ChevronRight className="w-2.5 h-2.5 text-text-disabled shrink-0" />
                   {c ? (
                     <button onClick={() => setSelectedId(c.id)} aria-current={c.id === selectedId ? "true" : undefined}
-                      className={`transition-colors ${c.id === selectedId ? "text-white" : "text-gray-500 hover:text-gray-300"}`}>
+                      className={`transition-colors ${c.id === selectedId ? "text-text" : "text-text-muted hover:text-text"}`}>
                       {crumbText(c.name || COMPONENT_LABELS[c.type] || c.type)}
                     </button>
-                  ) : <span className="text-gray-600">…</span>}
+                  ) : <span className="text-text-muted">…</span>}
                 </React.Fragment>
               ))}
             </nav>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          <button onClick={() => afterTyping("publish")} disabled={publishing}
-            title={isPublished ? "Your site is live. Click to unpublish." : "Save and publish your site"}
-            className={`flex items-center gap-1 text-[10px] disabled:opacity-50 transition-colors ${isPublished ? "text-green-400 hover:text-red-400" : "text-gray-500 hover:text-purple-400"}`}>
-            {publishing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Globe className="w-3 h-3" />}{isPublished ? "Live · Unpublish" : "Publish"}
-          </button>
-          <button onClick={handleDuplicate} disabled={!selected} className="flex items-center gap-1 text-[10px] text-gray-500 hover:text-white disabled:opacity-30 transition-colors">
-            <Copy className="w-3 h-3" />Duplicate
+        <div className="flex items-center gap-3 shrink-0">
+          <button onClick={handleDuplicate} disabled={!selected} aria-label="Duplicate" className="flex items-center gap-1 text-[10px] text-text-muted hover:text-text disabled:opacity-30 transition-colors">
+            <Copy className="w-3 h-3" /><span className="hidden md:inline">Duplicate</span>
           </button>
           {selected && (
-            <button onClick={() => handleDelete(selected.id)} className="flex items-center gap-1 text-[10px] text-red-400 hover:text-red-300 transition-colors">
-              <Trash2 className="w-3 h-3" />Delete
+            <button onClick={() => handleDelete(selected.id)} aria-label="Delete" className="flex items-center gap-1 text-[10px] text-danger hover:text-danger transition-colors">
+              <Trash2 className="w-3 h-3" /><span className="hidden md:inline">Delete</span>
             </button>
           )}
         </div>
